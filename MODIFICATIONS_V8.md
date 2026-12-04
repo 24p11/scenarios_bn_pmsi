@@ -2616,11 +2616,89 @@ hors kit ; livrable K1 : zéro DAS hors kit, `TOTAL anomalies = 0`.
 
 #### Questions (aucune action non autorisée)
 
-- **Q109** — La démo sous kit réduit ne produit plus que 42 scénarios longs (1 en pédiatrie, 41 en adulte ; 113 avant
+- **Q109** — *ACTÉE le 2026-12-04 : alléger le kit fixture, ne pas toucher la base fictive (§27.16).* La démo sous kit réduit ne produit plus que 42 scénarios longs (1 en pédiatrie, 41 en adulte ; 113 avant
   Q98) : dans la base fictive, 287 profils sur les 656 à DP admis portent en graine un des cinq codes que le kit fixture
   réduit retire (E6600, E6602, M199, D649, I500). La démo reste verte et montre la doctrine, mais sa branche longs est
   devenue maigre. Faut-il alléger le kit fixture réduit de la démo (retirer moins de codes fréquents en graine) ou enrichir
   la base fictive ? Rien n'est modifié.
-- **Q110** — Sur le corpus réel, le nombre de profils exclus pour graine hors kit n'est pas connu d'avance (l'audit situe
+- **Q110** — *ACTÉE le 2026-12-04 : consigne permanente, même régime que Q108 (§27.16).* Sur le corpus réel, le nombre de profils exclus pour graine hors kit n'est pas connu d'avance (l'audit situe
   I500 à 210 occurrences et E6600 à 7, à situer entre graines et DAS tirés). Comme pour Q108, le compte exact et la liste des
   codes seront imprimés à la première sélection de C2 et consignés au méta ; à examiner à ce moment-là.
+
+### 27.16 Q109 actée — kit fixture réduit ALLÉGÉ ; Q110 actée — consigne permanente
+
+**Décision (2026-12-04).** Q109 : alléger le kit fixture, NE PAS toucher la base fictive (le générateur est la source unique
+des tests et de la démo : l'enrichir ferait onduler toutes les fixtures SQLite et leurs valeurs figées). Recomposer la liste
+des codes retirés avec des codes rares en graine, chaque chemin de filtre restant exercé par au moins un cas réel. Cible :
+une branche longs de la démo représentative (ordre de la centaine, plusieurs scénarios dans chaque population).
+
+**Mesure préalable (catalogue fictif : 1 047 profils, 8 DP).** Le pool de DAS de la base fictive est tiré UNIFORMÉMENT : il
+n'y a pas de code rare en graine. Profils portant le code en graine : E6600 = 231, K802 = 113, F172 = 107, J449 = 103,
+J440 = 101, I48 = 99, C189 = 95, E6602 = 90, F050 = 86, F102 = 85, G20 = 82, Z511 = 79, D649 = 74, N185 = 70, R2630 = 68,
+I110 = 66, E785 = 64, M199 = 62, N189 = 61, I509 = 53, **I500 = 41** (le plus rare). Les codes du diabète (E102, E1120,
+E1128, E1198, N083) et I10 ne sont jamais en graine. DP : K802 = 169, J449 = 151, E102 = 136, E1120 = 129, I10 = 122,
+C189 = 118, I500 = 115, E6600 = 107.
+
+**Liste retenue (variante « reduit » de `generer_kit_fixture`) et motif de chaque choix.**
+
+| Code | Statut au kit réduit | Chemin exercé (cas réel) | Coût |
+|---|---|---|---|
+| K802 | interdit en DP seulement (codable, admis en DAS) | un DP interdit ; reste pourvu en DAS | 169 profils (DP), aucune graine |
+| I500 | père interdit (fils I5000 codable) | un père interdit ; DP non codable ; graine hors kit ; DAS filtré de `ref_das_chronique` (complétion), `ref_das_aigu` (saturation) et des paires | 115 profils (DP) + les graines : c'est le code le plus rare en graine |
+| E6602 | supprimé | un E660x supprimé : cibles E669 = E6600, E6603..E6609 (E6602, classe observée, n'est plus pourvue) ; DAS filtré ; graine hors kit | seul E660x supprimable hors E6600 (231 graines + 107 DP) |
+| E1198 | ABSENT du kit | « absent du kit » : filtre de `ref_comp_diabete` | jamais en graine |
+| N083 | interdit en DAS seulement | drapeau porté au kit (codes de saturation du diabète) | jamais en graine ni dans les références : sans cas dans la chaîne |
+| E669 (père interdit), E6601, E6690..E6692, H360 (supprimés) | inchangés | cibles E669 ; astérisque du diabète | aucun (absents du catalogue converti) |
+
+Retirés de la liste d'origine : **E6600** supprimé (338 profils touchés), **M199** absent (62 graines), **D649** interdit en
+DAS (74 graines). Deux compositions ont été essayées sur la démo : sans K802 (367 longs) et avec K802 (278 longs) ; la seconde
+est retenue, parce qu'elle garde un cas réel du chemin « interdit en DP mais admis en DAS » et retrouve le volume d'avant la
+doctrine kit (277).
+
+**Écarts.**
+- *« Un seul profil à graine hors kit » est inatteignable sans toucher la base fictive* : le code le plus rare en graine y
+  figure dans 41 profils, et l'exigence « un E660x supprimé » impose E6602 (90 graines). Résultat : 88 profils exclus pour
+  graine hors kit (8 % du catalogue ; 287 auparavant). → Q111.
+- *Variante « collisions » ajoutée au générateur* : la composition d'origine est conservée sous ce nom pour les tests
+  UNITAIRES de `tests/test_helpers.R` (elle réunit tous les genres de collision sur des codes fréquents : absent, interdit en
+  DAS seulement, E6600 supprimé → repli E6609). Ces assertions unitaires restent donc inchangées ; seule la ligne qui
+  fabrique leur kit change (`"reduit"` → `"collisions"`). Non demandé au brief → Q112.
+- Chemins qui n'ont plus de cas réel dans la CHAÎNE (ils restent prouvés en unitaire) : « interdit en DAS seulement » sur un
+  code pourvu, et le repli E6609 (aucune classe observée codable).
+
+**Tests.** Suite SQLite, projet sous kit réduit : listes `HORS_DAS` / `DP_INTERDITS` recomposées ; cibles E669 attendues =
+E6600, E6603..E6609 ; exclusions des références : 2 codes (I500, E6602) en chronique et en aigu, 1 (E1198) en complications du
+diabète ; graines exclues = {E6602, I500}, moins de 15 % du catalogue. Aucune assertion ajoutée ni retirée. Empreintes sous kit
+neutre : inchangées par construction (le kit neutre n'est pas touché).
+
+**Q110 — consigne permanente (même régime que Q108).** À la première sélection RÉELLE de C2, les comptes imprimés (profils
+exclus pour DP interdit ET pour graine hors kit, avec les codes) sont EXAMINÉS avant de poursuivre la campagne : montrés à
+l'utilisateur et revus ensemble. Aucun changement de code.
+
+#### Vérifications (2026-12-04)
+
+Base verte avant : `0247448` (helpers 404 / 401, SQLite 220 / 220, démo et notebooks verts).
+
+| Passe | Résultat |
+|---|---|
+| `tests/test_helpers.R` avec / sans arrow | 404 / 401 (inchangé ; l'assertion « kit fixture du générateur » vérifie désormais les deux variantes) |
+| `tests/test_chaines_sqlite.R` avec / sans arrow | 220 / 220 (inchangé ; empreinte longs C2 = `a54029641743361a` inchangée dans les deux modes ; empreintes catalogue / `id_profil` / tirable courts / identifiants courts == valeurs figées, sous kit neutre et sous kit réduit) |
+| `demo/creer_base_demo.R` + `demo/lancer_demo.R` avec / sans arrow | verts : **278 longs (31 pédiatrie, 247 adulte)**, 1 833 courts, `TOTAL anomalies = 0` |
+| `01_preparation_donnees.Rmd` (`--raz`) puis `02_campagne.Rmd` en mode démo, avec / sans arrow | verts, de haut en bas (11 chunks / 1 sauté ; 14 / 1), `TOTAL anomalies = 0` |
+
+Volumes de la démo (identiques avec et sans arrow) : références — 2 codes exclus de `ref_das_chronique`, de `ref_das_aigu` et
+des paires (I500, E6602), 1 de `ref_comp_diabete` (E1198, absent du kit) ; sélection — « 284 profils exclus, 668 scénarios
+potentiels : doctrine kit, DP interdit (2 DP : I500, K802) », « 88 profils exclus : doctrine kit, graine hors kit (E6602 = 60,
+I500 = 30) » ; courts — « 29 profils exclus, 376 scénarios potentiels ». Projet de test sous kit réduit : mêmes 88 profils ;
+E660x pourvus par les références : E6600 seul ; livrable K1 : `TOTAL anomalies = 0`.
+
+`tests/ancien_20260914/` : intact. Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test : intactes. Base fictive
+(`generer_donnees_fictives`) : non modifiée.
+
+#### Questions (aucune action non autorisée)
+
+- **Q111** — La cible « un seul profil à graine hors kit » n'est pas atteignable avec la base fictive actuelle (pool uniforme :
+  88 profils exclus au mieux en gardant un E660x supprimé et un père interdit). Est-ce acceptable, ou souhaitez-vous qu'un
+  futur chantier sur le générateur introduise un code rare (au prix de la régénération des fixtures) ?
+- **Q112** — La variante « collisions » du kit fixture (composition d'origine, pour les tests unitaires) : acceptable, ou
+  préférez-vous une seule variante réduite et des assertions unitaires réécrites sur la liste allégée ?

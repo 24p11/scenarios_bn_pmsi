@@ -49,7 +49,7 @@ local({
   if(!dir.exists(dossier_res)) dir.create(dossier_res, recursive = TRUE)
   proj <- creer_projet_stub("projet_demo", racine, dossier = dossier_res)
   # Kit ATIH FIXTURE (doctrine kit courant) : le vrai codes.csv n'est pas versionné ; le générateur écrit un kit réduit aux codes
-  # fictifs (variante "reduit" : collisions du kit 2025 reproduites), importé automatiquement par etape_refs (SCENARIOS_PMSI_KIT_CSV).
+  # fictifs (variante "reduit" : kit allégé, un cas réel par chemin de la doctrine — Q109), importé automatiquement par etape_refs (SCENARIOS_PMSI_KIT_CSV).
   if(!exists("generer_kit_fixture", inherits = FALSE)) source(file.path(racine, "demo", "generateur_donnees_fictives.R"), local = TRUE)
   f_kit <- file.path(dossier_res, "kit_fixture", "codes.csv"); generer_kit_fixture(f_kit, "reduit")
   campagne <- Sys.getenv("SCENARIOS_PMSI_DEMO_CAMPAGNE", unset = "DEMO")

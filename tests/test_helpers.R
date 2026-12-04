@@ -1124,14 +1124,17 @@ ok("statut des références (Q88, Q93 actées) : ref_substitution_imprecis et re
 cat("\n# chantier « doctrine kit courant + adoption réparée » (journal §27)\n")
 source(file.path(racine, "demo", "generateur_donnees_fictives.R"))
 f_kr <- file.path(tempdir(), "kit_helpers", "reduit.csv"); f_kn <- file.path(tempdir(), "kit_helpers", "neutre.csv")
-kr_csv <- generer_kit_fixture(f_kr, "reduit"); kn_csv <- generer_kit_fixture(f_kn, "neutre")
+kr_csv <- generer_kit_fixture(f_kr, "collisions"); kn_csv <- generer_kit_fixture(f_kn, "neutre")
 pk <- preparer_kit(lire_csv_kit(f_kr), f_kr); ik <- indexer_kit(pk$kit); ikn <- indexer_kit(preparer_kit(lire_csv_kit(f_kn))$kit)
-ok("kit fixture du générateur : format de la livraison (10 colonnes, booléens true / false) ; « neutre » = tout codable, aucun interdit ; « reduit » = collisions du kit 2025 (E6600-2 supprimés, I500 et E669 pères interdits, M199 absent, K802 interdit en DP seulement, D649 interdit en DAS seulement)",
+ok("kit fixture du générateur : format de la livraison (10 colonnes, booléens true / false) ; « neutre » = tout codable, aucun interdit ; « collisions » (tests unitaires) = collisions du kit 2025 (E6600-2 supprimés, I500 et E669 pères interdits, M199 absent, K802 interdit en DP seulement, D649 interdit en DAS seulement) ; « reduit » (démo, chaîne) = kit ALLÉGÉ de Q109 (K802 interdit en DP, I500 père interdit, E6602 supprimé, E1198 absent, N083 interdit en DAS ; E6600, M199, D649 codables)",
    identical(names(kr_csv), COLONNES_KIT) && all(unlist(kr_csv[, c("codable_mco", "interdit_dp", "interdit_das")]) %in% c("true", "false")) && all(kn_csv$codable_mco == "true") && all(kn_csv$interdit_dp == "false") && all(kn_csv$interdit_das == "false") &&
      !"M199" %in% kr_csv$code_atih && "M199" %in% kn_csv$code_atih && all(kr_csv$statut_mco[kr_csv$code_atih %in% c("E6600", "E6601", "E6602")] == "supprime") && all(kr_csv$statut_mco[kr_csv$code_atih %in% c("I500", "E669")] == "pere_interdit") &&
-     unique(kr_csv$version_livraison) == "fixture-reduit" && unique(kn_csv$version_livraison) == "fixture-neutre" && kr_csv$code[kr_csv$code_atih == "E1120"] == "E11.20")
+     unique(kr_csv$version_livraison) == "fixture-collisions" && unique(kn_csv$version_livraison) == "fixture-neutre" && kr_csv$code[kr_csv$code_atih == "E1120"] == "E11.20" &&
+     { ka <- generer_kit_fixture(file.path(tempdir(), "kit_helpers", "allege.csv"), "reduit"); st <- function(cd) ka$statut_mco[ka$code_atih == cd]
+       unique(ka$version_livraison) == "fixture-reduit" && !"E1198" %in% ka$code_atih && all(c("M199", "D649", "E6600") %in% ka$code_atih[ka$statut_mco == "codable"]) && st("K802") == "interdit_dp" && st("I500") == "pere_interdit" &&
+         st("E6602") == "supprime" && st("N083") == "interdit_das" && identical(cibles_e660_kit(indexer_kit(preparer_kit(ka)$kit)), paste0("E660", c(0, 3:9))) })
 ok("preparer_kit : colonnes de la livraison, drapeaux logiques, méta de provenance (millésime, livraison, date d'import, chemin source, type importée, statut exportable, effectifs)",
-   identical(names(pk$kit), COLONNES_KIT) && is.logical(pk$kit$codable_mco) && is.logical(pk$kit$interdit_das) && pk$meta$millesime_kit == "2025" && pk$meta$version_livraison == "fixture-reduit" && pk$meta$date_import == as.character(Sys.Date()) &&
+   identical(names(pk$kit), COLONNES_KIT) && is.logical(pk$kit$codable_mco) && is.logical(pk$kit$interdit_das) && pk$meta$millesime_kit == "2025" && pk$meta$version_livraison == "fixture-collisions" && pk$meta$date_import == as.character(Sys.Date()) &&
      pk$meta$chemin_source == f_kr && pk$meta$type == "importee" && pk$meta$statut == "exportable" && pk$meta$n_codes == nrow(kr_csv) && pk$meta$n_codables_mco == sum(kr_csv$codable_mco == "true") && pk$meta$colonne_jointure == "code_atih")
 ok("preparer_kit : validations bloquantes — fichier introuvable, colonne manquante, drapeau non booléen, clé dupliquée, deux provenances, CSV vide",
    { e <- function(x) tryCatch({ x; "" }, error = function(e) conditionMessage(e)); b <- lire_csv_kit(f_kr)

@@ -86,21 +86,31 @@ generer_donnees_fictives <- function(db_file, n_sejours = 4000L, annees = c(17L,
 }
 
 ###############################################################################
-# generer_kit_fixture(chemin_csv, variante = c("reduit", "neutre")) — kit ATIH FIXTURE (chantier « doctrine kit courant »,
+# generer_kit_fixture(chemin_csv, variante = c("reduit", "neutre", "collisions")) — kit ATIH FIXTURE (chantier « doctrine kit courant »,
 # MODIFICATIONS_V8.md §27). Écrit un codes.csv au format de la livraison recode-icd (colonnes code_atih, code, libelle,
 # codable_mco, statut_mco, interdit_dp, interdit_dr, interdit_das, millesime_kit, version_livraison), à importer par
 # importer_codes_kit() : le vrai codes.csv n'est PAS versionné, la démo et les tests utilisent ce kit réduit aux codes de
 # la base fictive (aucun tirage aléatoire ici : la base fictive et ses identifiants ne dépendent pas du kit).
 #   - "neutre" : tous les codes de la base fictive sont codables, aucun interdit — la doctrine kit ne change RIEN (bras
 #     témoin : identité avec les chaînes d'origine, empreinte canonique) ;
-#   - "reduit" (défaut, démo) : reproduit sur les codes fictifs les collisions du kit 2025 — E6600 / E6601 / E6602 supprimés
-#     (cibles E669 restantes : E6603..E6609), E669 et I500 pères interdits, E6690..E6692 supprimés, M199 ABSENT du kit
-#     (supprimé sans trace, comme M1426), K802 interdit en DP seulement (codable, admis en DAS), D649 interdit en DAS
-#     seulement, H360 (astérisque du diabète) supprimé.
+#   - "reduit" (défaut ; démo et chaîne SQLite) : kit ALLÉGÉ (Q109 actée, MODIFICATIONS_V8.md §27.16). Dans la base fictive
+#     tout code du pool est fréquent en graine (41 à 231 profils sur 1 047) : on ne retire que le strict nécessaire pour que
+#     CHAQUE chemin de la doctrine garde un cas réel, en préservant une branche longs représentative —
+#       K802  interdit en DP seulement (codable, admis en DAS)  -> un DP interdit, sans effet sur les graines ;
+#       I500  père interdit (fils I5000 codable)                -> un père interdit : DP non codable, graine hors kit (le code
+#                                                                  le plus RARE en graine), DAS filtré des références ;
+#       E6602 supprimé (+ E6601, E6690..E6692, sans cas)        -> un E660x supprimé : cibles E669 = E6600, E6603..E6609 ;
+#       E669  père interdit ; H360 (astérisque du diabète) supprimé ;
+#       E1198 ABSENT du kit (supprimé sans trace)               -> filtre de ref_comp_diabete, jamais en graine ;
+#       N083  interdit en DAS seulement                         -> codes de saturation du diabète, jamais en graine.
+#   - "collisions" (tests unitaires de helpers) : la composition d'origine du chantier, qui réunit TOUS les genres de
+#     collision du kit 2025 sur des codes fréquents — E6600 / E6601 / E6602 supprimés (cibles restantes E6603..E6609), E669
+#     et I500 pères interdits, E6690..E6692 et H360 supprimés, M199 ABSENT, K802 interdit en DP seulement, D649 interdit en
+#     DAS seulement. Trop lourde pour une campagne (elle vide la branche longs de la démo : Q109), précieuse en unitaire.
 # codes_plus : codes supplémentaires à déclarer codables (tests : tous les codes de la base fictive, fixtures comprises).
 # Retourne (invisible) le data.frame écrit.
 ###############################################################################
-generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre"), codes_plus = character(0)){
+generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre", "collisions"), codes_plus = character(0)){
   variante <- match.arg(variante)
   codes <- sort(unique(c(
     "I10","I110","E1120","E1128","E102","E785","J449","N189","N185","F172","I48","G20","M199","R2630","F050","F102","N083","E1198","I509","I500","K802","J440","C189","Z511","D649",   # pools DAS / DP de la base fictive
@@ -110,13 +120,13 @@ generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre"), co
     "H360","G632","I792","M142","I5000","M1990", as.character(codes_plus))))                                                                                       # astérisques du diabète (stubs), fils codables
   k <- data.frame(code_atih = codes, code = ifelse(nchar(codes) > 3, paste0(substr(codes, 1, 3), ".", substring(codes, 4)), codes), libelle = paste("Libellé fictif", codes),
                   codable_mco = TRUE, statut_mco = "codable", interdit_dp = FALSE, interdit_dr = FALSE, interdit_das = FALSE, stringsAsFactors = FALSE)
-  if(variante == "reduit"){
+  if(variante != "neutre"){
     poser <- function(cd, statut, codable, idp, idas){ i <- k$code_atih %in% cd; k$statut_mco[i] <<- statut; k$codable_mco[i] <<- codable; k$interdit_dp[i] <<- idp; k$interdit_dr[i] <<- idp; k$interdit_das[i] <<- idas }
-    poser(c("E6600", "E6601", "E6602", "E6690", "E6691", "E6692", "H360"), "supprime", FALSE, TRUE, TRUE)
+    poser(c(if(variante == "collisions") "E6600", "E6601", "E6602", "E6690", "E6691", "E6692", "H360"), "supprime", FALSE, TRUE, TRUE)
     poser(c("E669", "I500"), "pere_interdit", FALSE, TRUE, TRUE)
     poser("K802", "interdit_dp", TRUE, TRUE, FALSE)
-    poser("D649", "interdit_das", TRUE, FALSE, TRUE)
-    k <- k[k$code_atih != "M199", , drop = FALSE]
+    poser(if(variante == "collisions") "D649" else "N083", "interdit_das", TRUE, FALSE, TRUE)
+    k <- k[k$code_atih != (if(variante == "collisions") "M199" else "E1198"), , drop = FALSE]
   }
   k$millesime_kit <- "2025"; k$version_livraison <- paste0("fixture-", variante)
   for(cc in c("codable_mco", "interdit_dp", "interdit_dr", "interdit_das")) k[[cc]] <- ifelse(k[[cc]], "true", "false")   # booléens au format de la livraison
