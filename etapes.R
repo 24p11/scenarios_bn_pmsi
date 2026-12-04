@@ -726,6 +726,8 @@ importer_codes_kit <- function(chemin_csv){
 }
 # Index du kit en session (cache invalidé si le fichier change). auto = TRUE (etape_refs seulement) : kit absent ET variable
 # d'environnement SCENARIOS_PMSI_KIT_CSV posée -> import automatique (tests, démo : kit fixture) ; sinon arrêt actionnable.
+# Q105 actée : cette variable est une COMMODITÉ DES TESTS ET DE LA DÉMO UNIQUEMENT. Sur le poste réel, l'import du kit est
+# toujours EXPLICITE (03_outils_maintenance.Rmd, chunk importer_codes_kit) : ne jamais la poser en production.
 charger_kit <- function(etape, auto = FALSE){
   if(!kit_present()){
     csv <- Sys.getenv("SCENARIOS_PMSI_KIT_CSV", "")
@@ -756,10 +758,7 @@ appliquer_doctrine_kit <- function(nom, df, ik){
 }
 # Exclusion des profils (longs) / pivots (courts) dont le DP (diag2) est interdit en DP ou non codable au kit : le catalogue
 # et le tirable restent INTACTS (aucun identifiant ne bouge), l'exclusion se fait à la lecture, avant les quotas.
-exclure_dp_interdits <- function(d, ik){
-  adm <- dp_admis_kit(d$diag2, ik)
-  list(d = d[adm, , drop = FALSE], n = as.integer(sum(!adm)), codes = sort(unique(as.character(d$diag2[!adm]))))
-}
+# exclure_dp_interdits / texte_graine_hors_kit : fonctions pures, dans helpers.R (section M2).
 FICHIER_COURTS_META         <- function() file.path(ns(DIR_COURTS), "_meta.yaml")                       # méta du TIRABLE (ANS_COURTS, seuils)
 FICHIER_COURTS_HISTORIQUE   <- function() file.path(ns(DIR_COURTS), "scenarios_courts.parquet")        # corpus courts FIXE historique (adopté en C1)
 FICHIER_COURTS_HISTORIQUE_META <- function() file.path(ns(DIR_COURTS), "scenarios_courts_meta.yaml")
@@ -1312,7 +1311,8 @@ etape_tirage_courts <- function(chunk_range = NULL, budget = NB_CRH_CIBLE_COURTS
                scenarios_demandes = bc$budget, scenarios_gardes = n_gardes, scenarios_elimines = bc$budget - n_gardes, n_lignes = nrow(df_scenarios),
                ANS_COURTS = as.integer(ANS_COURTS), recette_id_courts = RECETTE_ID_COURTS, REGISTRE_ACTIF = isTRUE(REGISTRE_ACTIF), seed_base = seed_courts(),
                NB_VARIANTES_ADMIN_COURTS = NB_VARIANTES_ADMIN_COURTS, lignes_attendues = as.integer(n_gardes * NB_VARIANTES_ADMIN_COURTS), fichier = basename(f_out),
-               doctrine_kit = list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, pivots_exclus_dp_interdit = ex_kit$n, scenarios_potentiels = pot_kit, dp_exclus = as.list(ex_kit$codes)))
+               doctrine_kit = list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, pivots_exclus_dp_interdit = ex_kit$n, scenarios_potentiels = pot_kit, dp_exclus = as.list(ex_kit$codes), legende_scenarios_potentiels = LEGENDE_SCENARIOS_POTENTIELS,
+                                   pivots_exclus_graine_hors_kit = ex_kit$n_graine, note_graine = "les pivots courts ne portent pas de graine (DAS entièrement tirés dans des références filtrées) : garde « graine hors kit » sans objet côté courts"))
   yaml::write_yaml(meta, FICHIER_COURTS_CAMPAGNE_META())
   cat(sprintf("- Séjours courts %s : %d scénarios gardés / %d demandés (éliminés : doublons, hash du registre, strates vides = %d) -> %d lignes habillées -> %s (+ _meta.yaml)\n",
               CAMPAGNE, n_gardes, bc$budget, bc$budget - n_gardes, nrow(df_scenarios), f_out))
@@ -1356,14 +1356,20 @@ etape_selection_longs <- function(budget = NB_CRH_CIBLE, mode = MODE_SELECTION, 
     lettres <- lettres_catalogue(dir_ds, mono)
     if(length(lettres) == 0) stop("etape_selection_longs : catalogue vide.", call. = FALSE)
     # nb de DP par population (colonnes légères, par lettre) ; partition des cages vérifiée
+    ik_sel <- charger_kit("etape_selection_longs"); graine_codes <- stats::setNames(integer(0), character(0)); graine_pop <- stats::setNames(as.list(rep(0L, length(POPULATIONS))), names(POPULATIONS))
     dp_pop <- purrr::map(lettres, function(L){
-      d <- lire_catalogue(dir_ds, mono, L, c("diag2", "cage")); verifier_populations(POPULATIONS, unique(as.character(d$cage)))
-      d$population <- population_de(d$cage, POPULATIONS); dplyr::summarise(d, profils = dplyr::n(), .by = c(population, diag2))
-    }) |> purrr::list_rbind() |> dplyr::summarise(profils = sum(profils), .by = c(population, diag2))
+      d <- lire_catalogue(dir_ds, mono, L, c("diag2", "cage", "diagnostic_associes")); verifier_populations(POPULATIONS, unique(as.character(d$cage)))
+      d$population <- population_de(d$cage, POPULATIONS); d$.g_ok <- graine_admise_kit(d$diagnostic_associes, ik_sel)
+      gk <- !d$.g_ok & dp_admis_kit(d$diag2, ik_sel)   # graine hors kit, comptée parmi les profils dont le DP est admis (un profil n'est exclu qu'à UN titre)
+      if(any(gk)){ graine_codes <<- additionner_codes(graine_codes, codes_graine_hors_kit(d$diagnostic_associes[gk], ik_sel)); for(pp in unique(d$population[gk])) graine_pop[[pp]] <<- graine_pop[[pp]] + sum(d$population[gk] == pp) }
+      dplyr::summarise(d, profils = dplyr::n(), profils_tirables = sum(.g_ok), .by = c(population, diag2))
+    }) |> purrr::list_rbind() |> dplyr::summarise(profils = sum(profils), profils_tirables = sum(profils_tirables), .by = c(population, diag2))
     # Doctrine kit (§27) : les profils dont le DP (diag2) est interdit en DP ou non codable sont exclus AVANT les quotas (le
     # catalogue reste intact : exclusion à la lecture) ; compte imprimé, liste des codes au méta de sélection.
     ik <- charger_kit("etape_selection_longs")
     dp_exclus_kit <- dp_pop[!dp_admis_kit(dp_pop$diag2, ik), , drop = FALSE]; dp_pop <- dp_pop[dp_admis_kit(dp_pop$diag2, ik), , drop = FALSE]
+    # Q98 actée : profils à graine hors kit exclus eux aussi avant les quotas ; un DP dont TOUS les profils le sont n'entre plus au compte des DP
+    n_graine_kit <- as.integer(sum(unlist(graine_pop))); dp_sans_profil <- dp_pop[dp_pop$profils_tirables == 0, , drop = FALSE]; dp_pop <- dp_pop[dp_pop$profils_tirables > 0, , drop = FALSE]
     nb_dp <- vapply(names(POPULATIONS), function(pp) sum(dp_pop$population == pp), integer(1))
     budgets <- repartir_budget_populations(as.integer(budget), nb_dp)
     X <- as.integer(ifelse(nb_dp > 0, ceiling(budgets / pmax(nb_dp, 1)), 0L))
@@ -1371,8 +1377,11 @@ etape_selection_longs <- function(budget = NB_CRH_CIBLE, mode = MODE_SELECTION, 
     pot_kit <- if(nrow(dp_exclus_kit) > 0) as.integer(sum(X[dp_exclus_kit$population])) else 0L   # scénarios potentiels = X de la population pour chaque DP exclu (ce que le quota leur aurait donné)
     kit_sel <- list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, profils_exclus_dp_interdit = as.integer(sum(dp_exclus_kit$profils)), dp_exclus_nb = nrow(dplyr::distinct(dp_exclus_kit, diag2)),
                     scenarios_potentiels = pot_kit, dp_exclus = as.list(sort(unique(as.character(dp_exclus_kit$diag2)))), motifs = as.list(table(motif_dp_kit(unique(as.character(dp_exclus_kit$diag2)), ik))),
-                    par_population = lapply(stats::setNames(names(POPULATIONS), names(POPULATIONS)), function(pp) list(profils_exclus = as.integer(sum(dp_exclus_kit$profils[dp_exclus_kit$population == pp])), dp_exclus = as.integer(sum(dp_exclus_kit$population == pp)))))
+                    par_population = lapply(stats::setNames(names(POPULATIONS), names(POPULATIONS)), function(pp) list(profils_exclus = as.integer(sum(dp_exclus_kit$profils[dp_exclus_kit$population == pp])), dp_exclus = as.integer(sum(dp_exclus_kit$population == pp)), profils_exclus_graine = as.integer(graine_pop[[pp]]))),
+                    legende_scenarios_potentiels = LEGENDE_SCENARIOS_POTENTIELS,
+                    profils_exclus_graine_hors_kit = n_graine_kit, codes_graine_hors_kit = as.list(graine_codes), dp_sans_profil_tirable = as.list(sort(unique(as.character(dp_sans_profil$diag2)))))
     cat(sprintf("%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit%s\n", kit_sel$profils_exclus_dp_interdit, pot_kit, if(nrow(dp_exclus_kit) > 0) " (" %+% kit_sel$dp_exclus_nb %+% " DP : " %+% paste(utils::head(unlist(kit_sel$dp_exclus), 20), collapse = ", ") %+% (if(kit_sel$dp_exclus_nb > 20) ", …" else "") %+% ")" else ""))
+    cat(texte_graine_hors_kit(n_graine_kit, graine_codes), "\n", sep = "")
     side_cat <- lire_meta_si_present(FICHIER_CATALOGUE_META())
     if(isTRUE(REGISTRE_ACTIF) && (is.null(side_cat) || !identical(as.character(side_cat$version_recette_id), RECETTE_ID)))
       stop("etape_selection_longs : campagne sous registre impossible, le catalogue partitionné ne porte pas id_profil (recette " %+% RECETTE_ID %+% "). Relancez etape_repartitionner_catalogue() (garde-fou).", call. = FALSE)
@@ -1399,7 +1408,7 @@ etape_selection_longs <- function(budget = NB_CRH_CIBLE, mode = MODE_SELECTION, 
       # Plafonds de CLASSE DPEC (amendement Q33) : pré-passe sur les lignes de la population appartenant aux classes plafonnées
       quotas_classe <- NULL; resume_classes <- NULL
       if(length(PLAFONDS_DPEC) > 0){
-        lc <- purrr::map(lettres, function(L){ d <- lire_catalogue(dir_ds, mono, L, c("diag2", "cage", "DPEC", "poids")); d[population_de(d$cage, POPULATIONS) == pop & d$DPEC %in% names(PLAFONDS_DPEC) & dp_admis_kit(d$diag2, ik), , drop = FALSE] }) |> purrr::list_rbind()
+        lc <- purrr::map(lettres, function(L){ d <- lire_catalogue(dir_ds, mono, L, c("diag2", "cage", "DPEC", "poids", "diagnostic_associes")); d <- d[population_de(d$cage, POPULATIONS) == pop & d$DPEC %in% names(PLAFONDS_DPEC), , drop = FALSE]; d <- exclure_dp_interdits(d, ik)$d; d[, c("diag2", "cage", "DPEC", "poids"), drop = FALSE] }) |> purrr::list_rbind()
         for(cl in names(PLAFONDS_DPEC)){
           a <- allocation_classe_plafonnee(lc[lc$DPEC == cl, , drop = FALSE], PLAFONDS_DPEC[[cl]])
           if(a$nb_dp > 0) quotas_classe <- dplyr::bind_rows(quotas_classe, dplyr::mutate(a$quotas, DPEC = cl))
@@ -1414,7 +1423,7 @@ etape_selection_longs <- function(budget = NB_CRH_CIBLE, mode = MODE_SELECTION, 
       for(L in lettres){
         d <- lire_catalogue(dir_ds, mono, L)
         d$population <- population_de(d$cage, POPULATIONS); d <- d[d$population == pop, , drop = FALSE]
-        d <- exclure_dp_interdits(d, ik)$d   # doctrine kit : DP interdits hors sélection (no-op si aucun)
+        d <- exclure_dp_interdits(d, ik)$d   # doctrine kit : DP interdits ET graines hors kit hors sélection (no-op si aucun)
         if(nrow(d) == 0) next
         if(!"DPEC" %in% names(d)) d <- typologie_sejour(d, typo, col_age = "age", col_duree = "duree", duree_defaut = 3)
         if(!"lettre" %in% names(d)) d$lettre <- L
@@ -1506,7 +1515,9 @@ etape_selection_longs <- function(budget = NB_CRH_CIBLE, mode = MODE_SELECTION, 
   }
   pot_kit <- as.integer(if(mode == "quota_dp") length(ex_kit$codes) * meta_tirage$quota_par_dp else ex_kit$n * meta_tirage$NB_VARIANTES)   # ce que le quota (ou les variantes) leur aurait donné
   cat(sprintf("%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit%s\n", ex_kit$n, pot_kit, if(ex_kit$n > 0) " (" %+% paste(utils::head(ex_kit$codes, 20), collapse = ", ") %+% ")" else ""))
-  meta_tirage$doctrine_kit <- list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, profils_exclus_dp_interdit = ex_kit$n, dp_exclus_nb = length(ex_kit$codes), scenarios_potentiels = pot_kit, dp_exclus = as.list(ex_kit$codes))
+  cat(texte_graine_hors_kit(ex_kit$n_graine, ex_kit$codes_graine), "\n", sep = "")
+  meta_tirage$doctrine_kit <- list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, profils_exclus_dp_interdit = ex_kit$n, dp_exclus_nb = length(ex_kit$codes), scenarios_potentiels = pot_kit, dp_exclus = as.list(ex_kit$codes),
+                                   legende_scenarios_potentiels = LEGENDE_SCENARIOS_POTENTIELS, profils_exclus_graine_hors_kit = ex_kit$n_graine, codes_graine_hors_kit = as.list(ex_kit$codes_graine))
   meta_tirage$PROFIL <- PROFIL; meta_tirage$date <- as.character(Sys.Date())
   yaml::write_yaml(meta_tirage, FICHIER_META_TIRAGE); fichiers <- c(fichiers, FICHIER_META_TIRAGE)
   rm(df_prep_scenarios_seuil)
@@ -1924,6 +1935,14 @@ rapport_finalisation <- function(fixe, rapport, resultats, meta_tirage, ctx, liv
       lignes <- c(lignes, "-- restes par code (n = occurrences ; dont_graine = portées par la graine du profil, jamais filtrée) :", fmt_df(utils::head(pc, 200)), if(nrow(pc) > 200) sprintf("   … %d lignes au total (méta du livrable : doctrine_kit)", nrow(pc)))
     }
     lignes <- c(lignes, sprintf("doctrine kit : anomalies = %d (dont portées par la graine des profils longs = %d)", a_kit, fus$das_hors_kit_graine))
+    ks <- meta_tirage$doctrine_kit; kc <- rapport$courts_meta$doctrine_kit
+    lignes <- c(lignes, "-- exclusions à la sélection (catalogue et tirable intacts ; exclusion à la lecture, avant les quotas) :",
+                if(is.null(ks)) "   longs  : (méta de sélection antérieur à la doctrine kit)" else c(
+                  sprintf("   longs  : %s profils exclus, %s scénarios potentiels : doctrine kit, DP interdit%s", format(ks$profils_exclus_dp_interdit), format(ks$scenarios_potentiels), if(length(ks$dp_exclus)) " (" %+% paste(utils::head(unlist(ks$dp_exclus), 30), collapse = ", ") %+% (if(length(ks$dp_exclus) > 30) ", …" else "") %+% ")" else ""),
+                  "   longs  : " %+% texte_graine_hors_kit(as.integer(ks$profils_exclus_graine_hors_kit), unlist(ks$codes_graine_hors_kit))),
+                if(is.null(kc)) "   courts : (méta du tirage courts antérieur à la doctrine kit)" else
+                  sprintf("   courts : %s profils exclus, %s scénarios potentiels : doctrine kit, DP interdit%s ; graine hors kit : sans objet (les pivots courts ne portent pas de graine)", format(kc$pivots_exclus_dp_interdit), format(kc$scenarios_potentiels), if(length(kc$dp_exclus)) " (" %+% paste(utils::head(unlist(kc$dp_exclus), 30), collapse = ", ") %+% ")" else ""),
+                "   légende : " %+% LEGENDE_SCENARIOS_POTENTIELS)
     anomalies <- anomalies + a_kit
   }
   c(lignes, "TOTAL anomalies = " %+% anomalies, "",
@@ -2088,6 +2107,7 @@ etape_adopter_campagne <- function(campagne = "C1", source_longs = NULL, fichier
                                           na_habillage = hb$na_habillage, duree_hors_perimetre = hb$duree_hors_perimetre, lignes_hors_multiplication = hb$lignes_hors_multiplication,
                                           repli_admin = stats::setNames(as.list(hb$repli$n), hb$repli$niveau), anomalies = anomalies_hab),
                    tokens_na_retires = as.list(tokens_na),
+                   hash_das = "calculé sur les DAS tels que tirés (avant retrait des tokens « NA ») : c'est la valeur inscrite au registre — la compatibilité du registre prime",
                    doctrine_kit = list(informatif = TRUE, millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, motif_token = MOTIF_CODE_DAS, long = meta_controle_kit(ck_l), court = meta_controle_kit(ck_c),
                                        note = "contrôles « zéro code hors kit » INFORMATIFS à l'adoption (corpus historique tiré avant la doctrine kit) : comptés, non bloquants"),
                    note = "campagne ADOPTÉE (longs + courts historiques, aucun re-tirage des DAS) ; longs RE-HABILLÉS à l'habillage courant (une ligne par scénario × NB_VARIANTES_ADMIN_LONGS, durée et modes re-tirés, DPEC / TPEC recalculés ; DAS, graines, identifiants, hash_das et registre inchangés — hash_das porte sur les DAS tels que tirés, avant retrait des tokens « NA ») ; courts adoptés tels quels ; branche en tête, union de schémas ; les campagnes suivantes tirent leurs propres courts sous 40_campagnes/")

@@ -839,7 +839,10 @@ classes_e660 <- function(dist, cage_ = NA, sexe_ = NA, defaut = "0", cibles = NU
   if(is.null(cibles)) return(tibble::tibble(code = paste0("E660", defaut), part = 1))
   cibles <- sort(unique(as.character(cibles)), method = "radix")
   if(length(cibles) == 0) return(tibble::tibble(code = "E669", part = 1))
-  tibble::tibble(code = if(paste0("E660", defaut) %in% cibles) paste0("E660", defaut) else cibles[length(cibles)], part = 1)
+  # Repli quand AUCUNE classe observée n'est codable (Q99 actée, §27.15) : E660<défaut> s'il est codable ; sinon E6609 — non pas
+  # « la dernière du kit » mais « obésité due à un excès calorique, SANS PRÉCISION » de la classe d'IMC : le repli honnête, qui
+  # n'invente pas une classe d'IMC que rien n'a observée ; à défaut seulement (kit sans E6609), la dernière cible.
+  tibble::tibble(code = if(paste0("E660", defaut) %in% cibles) paste0("E660", defaut) else if("E6609" %in% cibles) "E6609" else cibles[length(cibles)], part = 1)
 }
 
 # Éclate les lignes dont col_code == "E669" (nu) en autant de lignes que de classes E660x
@@ -2148,6 +2151,37 @@ filtrer_codes_diab_kit <- function(codes_diab, ik){
   adm <- das_admis_kit(codes_diab$code, ik)
   list(codes_diab = codes_diab[adm, , drop = FALSE], exclus = as.character(codes_diab$code[!adm]))
 }
+
+# Graine hors kit (Q98 actée, §27.15) : un profil long dont la GRAINE porte un code absent du kit, non codable ou interdit en
+# DAS n'est pas sélectionné (même doctrine que les DP interdits : exclusion à la lecture, catalogue intact). La graine vide
+# (texte "NA") n'est pas un code : elle est admise. graine_admise_kit : logique par ligne ; codes_graine_hors_kit : occurrences.
+graine_admise_kit <- function(graines, ik){
+  g <- as.character(graines); u <- unique(g)
+  if(length(g) == 0) return(logical(0))   # split_das ne supporte pas le vecteur vide (ifelse -> logical(0))
+  ok_u <- vapply(split_das(u), function(v){ v <- nettoyer_tokens_das(v); length(v) == 0 || all(v %in% ik$das_ok) }, logical(1), USE.NAMES = FALSE)
+  ok_u[match(g, u)]
+}
+codes_graine_hors_kit <- function(graines, ik){
+  if(length(graines) == 0) return(stats::setNames(integer(0), character(0)))
+  tok <- nettoyer_tokens_das(unlist(split_das(graines), use.names = FALSE)); tok <- tok[!tok %in% ik$das_ok]
+  if(length(tok) == 0) return(stats::setNames(integer(0), character(0)))
+  t <- table(tok); t <- t[order(-as.integer(t), names(t))]; stats::setNames(as.integer(t), names(t))
+}
+additionner_codes <- function(a, b){ n <- union(names(a), names(b)); if(length(n) == 0) return(stats::setNames(integer(0), character(0)))
+  r <- stats::setNames(integer(length(n)), n); r[names(a)] <- r[names(a)] + as.integer(a); r[names(b)] <- r[names(b)] + as.integer(b); r[order(-r, names(r))] }
+exclure_dp_interdits <- function(d, ik){
+  adm <- dp_admis_kit(d$diag2, ik)
+  # Q98 actée (§27.15) : même doctrine pour la GRAINE des profils longs (colonne diagnostic_associes du catalogue) — un code
+  # absent du kit, non codable ou interdit en DAS dans la graine écarte le profil. Les pivots courts n'ont pas de graine
+  # (ni colonne diagnostic_associes) : la garde y est sans objet, et n_graine vaut 0.
+  adm_g <- if("diagnostic_associes" %in% names(d)) graine_admise_kit(d$diagnostic_associes, ik) else rep(TRUE, nrow(d))
+  ex_g <- adm & !adm_g
+  list(d = d[adm & adm_g, , drop = FALSE], n = as.integer(sum(!adm)), codes = sort(unique(as.character(d$diag2[!adm]))),
+       n_graine = as.integer(sum(ex_g)), codes_graine = if(any(ex_g)) codes_graine_hors_kit(d$diagnostic_associes[ex_g], ik) else stats::setNames(integer(0), character(0)))
+}
+texte_graine_hors_kit <- function(n, codes) sprintf("%d profils exclus : doctrine kit, graine hors kit%s", n, if(n > 0) " (" %+% paste(sprintf("%s = %d", utils::head(names(codes), 20), utils::head(codes, 20)), collapse = ", ") %+% (if(length(codes) > 20) ", …" else "") %+% " ; occurrences dans les graines exclues)" else "")
+# Légende de « M scénarios potentiels » (Q107 actée) : écrite au rapport et aux métas pour que le chiffre ne soit jamais mal lu.
+LEGENDE_SCENARIOS_POTENTIELS <- "M scénarios potentiels = ce que la campagne aurait attribué aux exclus pour DP interdit — longs quota_dp_fixe : somme, sur les couples (population, DP exclu), du quota X de la population ; quota_dp : nombre de DP exclus × quota par DP ; catalogue_complet : profils exclus × variantes ; courts : part du budget que les pivots exclus auraient reçue au poids. Ce n'est PAS un nombre de scénarios perdus : le budget est redistribué aux DP admis."
 
 # --- M3. Cibles de la conversion E669 alignées sur le kit ------------------------------------------------------------
 # Les cibles ne sont plus figées : ce sont les E660x admis en DAS au kit courant (kit 2025 : E6603..E6609 ; E6600..E6602 supprimés).

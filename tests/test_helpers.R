@@ -1194,6 +1194,15 @@ ok("rehabiller_longs_adoptes (adoption réparée) : tenues multiples + NA + dur�
      all(rh$df$diagnostic_associes == "I10") && all(rh$df$graine == "I10") && all(rh$df$hash_das == "h") && rh$avant$lignes == 5 && rh$avant$scenarios == 2 && rh$avant$tenues_par_scenario == 2.5 && rh$avant$na_habillage == 2 && rh$avant$duree_hors_perimetre == 2 &&
      rh$apres$na_habillage == 0 && rh$apres$duree_hors_perimetre == 0 && rh$apres$lignes_hors_multiplication == 0 && rh$apres$lignes_attendues == 2 && { set.seed(21); identical(rehabiller_longs_adoptes(vieux_h, v_adm, typo_t, 1L)$df, rh$df) } &&
      { set.seed(22); r2 <- rehabiller_longs_adoptes(vieux_h, v_adm, typo_t, 2L); nrow(r2$df) == 3 && sum(grepl("-a2$", r2$df$id_scenario)) == 1 && dplyr::n_distinct(id_scenario_base(r2$df$id_scenario)) == 2 })
+ok("Q98 — graine_admise_kit : une graine dont UN code est absent du kit, non codable ou interdit en DAS n'est pas admise ; graine vide (« NA », NA, chaîne vide) admise ; codes_graine_hors_kit : occurrences triées ; additionner_codes ; exclure_dp_interdits écarte DP interdits PUIS graines hors kit (comptes disjoints), sans graine (pivots courts) : garde sans objet ; repli E6609 de classes_e660 (Q99)",
+   { g <- c("NA", "I10", "I10 M199", "D649 I10", "E6605 I10", NA, "", "I500 M199", "K802"); cg <- codes_graine_hors_kit(g, ik)
+     dd <- tibble::tibble(diag2 = c("I10", "K802", "I10", "I500", "I10"), diagnostic_associes = c("I10", "I10", "M199 I10", "M199", "NA")); ex <- exclure_dp_interdits(dd, ik); exn <- exclure_dp_interdits(dd, ikn)
+     identical(graine_admise_kit(g, ik), c(TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, TRUE)) && all(graine_admise_kit(g, ikn)) && identical(graine_admise_kit(character(0), ik), logical(0)) &&
+       identical(cg, c(M199 = 2L, D649 = 1L, I500 = 1L)) && length(codes_graine_hors_kit(c("NA", "I10"), ik)) == 0 && identical(additionner_codes(cg, c(M199 = 1L, Z999 = 5L)), c(Z999 = 5L, M199 = 3L, D649 = 1L, I500 = 1L)) &&
+       nrow(ex$d) == 2 && ex$n == 2 && identical(ex$codes, c("I500", "K802")) && ex$n_graine == 1 && identical(ex$codes_graine, c(M199 = 1L)) && nrow(exn$d) == 5 && exn$n == 0 && exn$n_graine == 0 &&
+       exclure_dp_interdits(dd[, "diag2"], ik)$n_graine == 0 && nrow(exclure_dp_interdits(dd[, "diag2"], ik)$d) == 3 &&
+       grepl("^1 profils exclus : doctrine kit, graine hors kit \\(M199 = 1 ;", texte_graine_hors_kit(1L, c(M199 = 1L))) && identical(texte_graine_hors_kit(0L, integer(0)), "0 profils exclus : doctrine kit, graine hors kit") &&
+       grepl("quota_dp_fixe", LEGENDE_SCENARIOS_POTENTIELS) && grepl("courts", LEGENDE_SCENARIOS_POTENTIELS) })
 ok("verifier_adoption : scénarios comptés SANS le suffixe de tenue -aN (longs re-habillés à N > 1)",
    verifier_adoption(tibble::tibble(id_scenario = c("p-1", "p-1-a2", "k-1"), branche = c("long", "long", "court")), tibble::tibble(branche = c("long", "court")))$ok)
 ok("mode démo : refuser_poste_reel s'arrête si config_locale.R existe à la racine (poste réel), passe sinon ; session_demo.R l'appelle avant tout effet",

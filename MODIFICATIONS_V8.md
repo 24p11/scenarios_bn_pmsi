@@ -2386,7 +2386,9 @@ méta du livrable `doctrine_kit`. À l'adoption : mêmes contrôles, INFORMATIFS
 **Décision utilisateur du 2026-12-03 (consignée).** Un profil long dont la GRAINE porte un code hors kit : *aucune action,
 compter*. Le profil est tiré, le code apparaît au livrable, le contrôle le compte et le marque « porté par la graine »
 (`das_hors_kit_graine`, colonne `dont_graine`). Un `TOTAL anomalies > 0` est donc possible sous un kit qui supprime un code
-présent dans des graines → Q98.
+présent dans des graines → Q98. **Décision REMPLACÉE le 2026-12-04 (Q98 actée, §27.15)** : le profil à graine hors kit
+n'est plus sélectionné ; le critère « TOTAL anomalies = 0 » redevient vrai pour les campagnes nouvelles. Le marquage « porté
+par la graine » subsiste au contrôle (il ne doit plus rien compter hors adoption, où il reste informatif).
 
 ### 27.8 Adoption : re-habillage des longs
 
@@ -2491,39 +2493,134 @@ Adoption (fixture) : l'ancien corpus longs des anciens scripts porte 108 lignes 
 
 ### 27.14 Questions (aucune action non autorisée)
 
-- **Q94** (brief a) — Résidus de cohérence sexe / âge au corpus : 56 DAS du chapitre O (grossesse) chez des hommes ; 132 codes
+- **Q94** (brief a) — *Consignée sans action le 2026-12-04 (filtre v2 si l'ATIH livre des listes sexe / âge).* Résidus de cohérence sexe / âge au corpus : 56 DAS du chapitre O (grossesse) chez des hommes ; 132 codes
   P (périnatal) hors de la classe [0-1[, dont 31 chez des mères. Non traités ici (le kit ne porte pas ces contraintes).
-- **Q95** (brief b) — Environ 103 000 scénarios longs `lt_18` sont rangés dans des classes DPEC libellées « adultes ».
+- **Q95** (brief b) — *Consignée sans action le 2026-12-04 (typologie pédiatrique : à porter au consortium).* Environ 103 000 scénarios longs `lt_18` sont rangés dans des classes DPEC libellées « adultes ».
   Typologie non modifiée.
-- **Q96** (brief c) — Les DAS imprécis et la substitution des DP imprécis restent à l'aval ; `ref_substitution_imprecis`
+- **Q96** (brief c) — *Consignée sans action le 2026-12-04 (substitution des imprécis : reste à l'aval).* Les DAS imprécis et la substitution des DP imprécis restent à l'aval ; `ref_substitution_imprecis`
   n'est ni filtrée par le kit ni modifiée.
-- **Q97** — Motif des tokens : `^[A-Z][0-9]{2}[0-9A-Z+]*$` retenu au lieu du `^[A-Z][0-9A-Z]+$` du brief (qui accepte « NA »
+- **Q97** — *CONFIRMÉE le 2026-12-04 (§27.15).* Motif des tokens : `^[A-Z][0-9]{2}[0-9A-Z+]*$` retenu au lieu du `^[A-Z][0-9A-Z]+$` du brief (qui accepte « NA »
   et refuse les codes à « + »). À confirmer.
-- **Q98** — Restes portés par la graine (décision du 2026-12-03 : compter, ne pas corriger) : ils entrent au TOTAL anomalies,
+- **Q98** — *ACTÉE le 2026-12-04 : exclusion à la sélection des profils à graine hors kit, implémentée (§27.15).* Restes portés par la graine (décision du 2026-12-03 : compter, ne pas corriger) : ils entrent au TOTAL anomalies,
   dont le critère affiché en 02 reste « = 0 ». Faut-il un critère à deux étages (« anomalies hors graine = 0 ») ou, à terme,
   écarter à la sélection les profils dont la graine porte un code hors kit ? L'audit situe M1426 / M1427 / M1467 hors des
   graines ; I500 (210) et E6600 (7) sont à situer sur le corpus réel.
-- **Q99** — Repli des cibles E669 quand aucune classe observée n'est codable : dernière cible du kit (E6609). À confirmer
+- **Q99** — *ACTÉE le 2026-12-04 : repli E6609 confirmé, justifié sémantiquement (§27.15).* Repli des cibles E669 quand aucune classe observée n'est codable : dernière cible du kit (E6609). À confirmer
   (alternative : proportionnel uniforme sur les cibles, ou une cible nommée en config).
-- **Q100** — Conversion E669 du catalogue et des clés `diag2` non re-ciblée (identifiants intacts) : les profils à DP E6600
+- **Q100** — *ACTÉE le 2026-12-04 : NON ; décision différée à la prochaine régénération de périmètre (§27.15).* Conversion E669 du catalogue et des clés `diag2` non re-ciblée (identifiants intacts) : les profils à DP E6600
   sont exclus à la sélection. Les re-cibler à la prochaine régénération du catalogue changerait leurs `id_profil` : décision
   à prendre avec une régénération, pas ici.
-- **Q101** — Empreinte canonique des longs inchangée (`a54029641743361a`) sous kit neutre : pas de re-figeage. Souhaitez-vous
+- **Q101** — *ACTÉE le 2026-12-04 : NON, une seule empreinte sacrée, sous kit neutre (§27.15).* Empreinte canonique des longs inchangée (`a54029641743361a`) sous kit neutre : pas de re-figeage. Souhaitez-vous
   une SECONDE empreinte figée, sous kit réduit (procédure §3 : justification, puis valeur) ?
-- **Q102** — La version du kit est consignée au méta de sélection sans en être une clé : un changement de kit en cours de
+- **Q102** — *ACTÉE le 2026-12-04 : suffisant (§27.15).* La version du kit est consignée au méta de sélection sans en être une clé : un changement de kit en cours de
   campagne est arrêté par la garde des références, pas par celle de la sélection. Suffisant ?
-- **Q103** — La démo tourne sous le kit fixture « reduit » : elle montre la doctrine à l'œuvre mais affiche un
+- **Q103** — *ACTÉE le 2026-12-04 : la démo RESTE sous kit réduit ; son total retombe à 0 par Q98 (§27.15).* La démo tourne sous le kit fixture « reduit » : elle montre la doctrine à l'œuvre mais affiche un
   `TOTAL anomalies > 0` (restes portés par la graine), signalé dans le chunk `finalisation` de 02. Préférez-vous le kit neutre
   en démo (total à 0, doctrine invisible) ?
-- **Q104** — Sur le poste réel, l'ordre imposé est : importer le kit (03), `FORCER_REFS` en 01 (connexion base), puis
+- **Q104** — *ACTÉE le 2026-12-04 : garde standard conservée (§27.15).* Sur le poste réel, l'ordre imposé est : importer le kit (03), `FORCER_REFS` en 01 (connexion base), puis
   relancer l'adoption de C1 pour réparer son livrable. L'adoption pourrait ne garder QUE la photographie admin (elle n'utilise
   pas les références filtrées) et s'éviter la régénération : garde standard conservée ici, à arbitrer.
-- **Q105** — `SCENARIOS_PMSI_KIT_CSV` (import automatique du kit fixture pour les tests et la démo) : acceptable, ou
+- **Q105** — *ACTÉE le 2026-12-04 : acceptée, commodité tests / démo uniquement, documentée (§27.15).* `SCENARIOS_PMSI_KIT_CSV` (import automatique du kit fixture pour les tests et la démo) : acceptable, ou
   préférez-vous un appel explicite `importer_codes_kit` dans `lancer_demo.R` et un chunk démo en 01 ?
-- **Q106** — `ref_paires_chroniques` est filtrée (le brief la nomme) alors qu'elle est exportable et sert une mesure aval :
+- **Q106** — *ACTÉE le 2026-12-04 : les deux comportements confirmés (§27.15).* `ref_paires_chroniques` est filtrée (le brief la nomme) alors qu'elle est exportable et sert une mesure aval :
   les paires historiques impliquant un code supprimé n'y figurent plus. `ref_distribution_e660` garde ses classes E6600-2
   observées (inoffensives : restreintes aux cibles à l'usage). À confirmer.
-- **Q107** — Définition de « M scénarios potentiels » (§27.5) : à confirmer.
-- **Q108** — Sur le kit réel, 26 536 codes « cause externe » sont interdits en DP et 76 + 441 autres : tout profil du catalogue
+- **Q107** — *ACTÉE le 2026-12-04 : définition retenue, formule écrite en légende du rapport (§27.15).* Définition de « M scénarios potentiels » (§27.5) : à confirmer.
+- **Q108** — *PRISE EN NOTE le 2026-12-04 : compte réel examiné à la première sélection C2 (§27.15).* Sur le kit réel, 26 536 codes « cause externe » sont interdits en DP et 76 + 441 autres : tout profil du catalogue
   dont le DP en fait partie sera exclu à la prochaine sélection (l'audit en compte 36). Le compte exact sera imprimé à la
   première sélection réelle ; rien n'est retiré du catalogue.
+
+### 27.15 Arbitrages du 2026-12-04 sur le compte rendu (`e570f8f`) — Q98 implémentée
+
+Réponse de l'utilisateur au compte rendu du chantier : les deux écarts sont acceptés (empreinte longs non re-figée ; motif
+`^[A-Z][0-9]{2}[0-9A-Z+]*$`, Q97 confirmée), Q98 est actée et à implémenter avant le push, les autres questions sont
+arbitrées ci-dessous. Accord de push donné pour l'ensemble, après passes complètes.
+
+**Q98 — exclusion à la sélection des profils à graine hors kit (implémentée).** Pas de critère à deux étages : les codes hors
+kit portés par la GRAINE rejoignent la doctrine des DP interdits (§27.5). Un profil long dont la graine (colonne
+`diagnostic_associes` du catalogue) porte un code absent du kit, non codable ou interdit en DAS n'est pas sélectionné.
+- Helpers purs (section M2) : `graine_admise_kit(graines, ik)` (logique par ligne ; la graine vide, texte « NA », est
+  admise), `codes_graine_hors_kit` (occurrences par code), `additionner_codes`, `texte_graine_hors_kit` ;
+  `exclure_dp_interdits` (déplacée d'`etapes.R` vers `helpers.R`, pour être testée par la suite helpers) écarte désormais
+  les DP interdits PUIS les graines hors kit et rend en plus `n_graine` et `codes_graine`. Un profil n'est compté qu'à UN
+  titre : la graine n'est examinée que parmi les profils dont le DP est admis.
+- `etape_selection_longs`, mode `quota_dp_fixe` : exclusion à la lecture, AVANT les quotas — la pré-passe par lettre lit
+  aussi la graine ; un DP dont tous les profils sont écartés ne compte plus au nombre de DP de sa population (liste au
+  méta : `dp_sans_profil_tirable`) ; la pré-passe des plafonds et la boucle par lettre appliquent la même exclusion. Modes
+  historiques (`quota_dp`, `catalogue_complet`) et `relire_selection_longs` : même exclusion, par la même fonction.
+- Imprimé à la sélection : « N profils exclus : doctrine kit, graine hors kit (codes = occurrences) ». Méta de sélection
+  (`doctrine_kit`) : `profils_exclus_graine_hors_kit`, `codes_graine_hors_kit`, `profils_exclus_graine` par population.
+- Rapport de finalisation, section 5c : sous-bloc « exclusions à la sélection » (longs : DP interdit, graine hors kit ;
+  courts : DP interdit) et légende de M (Q107).
+- **Courts : cas inexistant.** Les pivots courts n'ont pas de graine (leurs DAS sont entièrement tirés dans des références
+  filtrées) : la garde est sans objet ; le méta du tirage courts le dit (`pivots_exclus_graine_hors_kit = 0`, `note_graine`).
+- Catalogue, tirable, `id_profil`, registre : INTACTS (empreintes figées vérifiées sous kit neutre et sous kit réduit).
+- Le critère « TOTAL anomalies = 0 » redevient vrai partout pour les campagnes nouvelles, démo comprise (Q103). L'adoption
+  reste la seule exception, en informatif. Le marquage « porté par la graine » du contrôle est conservé (il sert l'adoption).
+
+**Empreinte canonique des longs (procédure CLAUDE.md §3) : justification AVANT.** Q98 n'écarte un profil que si sa graine
+porte un code hors kit ; la suite historique tourne sous kit NEUTRE, où toute graine est admise (assertion
+`all(graine_admise_kit(g, ikn))`) : la sélection de C2 ne peut pas changer. Constat après : `a54029641743361a` inchangée
+(54 lignes, 36 colonnes), avec et sans arrow. Aucune nouvelle valeur proposée.
+
+**Autres arbitrages.**
+- **Q99** — repli E6609 confirmé, avec sa justification SÉMANTIQUE au commentaire de `classes_e660` : E6609 est « obésité
+  due à un excès calorique, sans précision » de la classe d'IMC, et non « la dernière du kit ». Le code le dit désormais
+  explicitement (E660<défaut> s'il est codable, sinon E6609, à défaut seulement la dernière cible) ; résultat inchangé.
+- **Q100** — NON : la conversion E669 du catalogue n'est pas re-ciblée. **Décision différée, échéance : la prochaine
+  régénération de PÉRIMÈTRE (ajout d'une année)**, où les `id_profil` bougent de toute façon. À rappeler à ce moment-là.
+- **Q101** — NON : une seule empreinte sacrée, sous kit neutre. — **Q102** — suffisant. — **Q104** — garde standard conservée.
+- **Q103** — la démo RESTE sous kit réduit ; son total d'anomalies retombe à 0 par Q98. Phrase du notebook 02 corrigée.
+- **Q105** — `SCENARIOS_PMSI_KIT_CSV` acceptée, documentée comme commodité des tests et de la démo UNIQUEMENT (commentaire
+  d'`etapes.R`, notebook 03, `RUN.md`) ; poste réel = import explicite.
+- **Q106** — les deux comportements confirmés (`ref_paires_chroniques` filtrée ; `ref_distribution_e660` garde ses classes).
+- **Q107** — définition de M retenue, **formule écrite en légende** (`LEGENDE_SCENARIOS_POTENTIELS` : rapport 5c, métas de
+  sélection et du tirage courts).
+- **Q108** — pris en note : compte réel examiné à la première sélection C2.
+- **`hash_das` du livrable adopté** : calculé sur les DAS tels que tirés (avant retrait des tokens « NA ») — une ligne
+  explicite au méta du livrable adopté (`hash_das`).
+- **Q94, Q95, Q96** — consignées sans action (résidus sexe / âge → filtre v2 si l'ATIH livre des listes ; typologie
+  pédiatrique → consortium ; substitution des imprécis → aval).
+
+**Écarts.**
+- `exclure_dp_interdits` change de fichier (`etapes.R` → `helpers.R`) : fonction pure, déplacée pour être testable sans
+  base ; aucun changement de comportement hors Q98.
+- Une première version du test SQLite exigeait qu'un profil à graine vide figure dans la sélection du projet sous kit
+  réduit : condition fragile (15 lignes sélectionnées), retirée ; la graine vide admise est prouvée au niveau du helper.
+  De même, un code d'exemple (E119) absent du kit fixture avait été pris pour « admis » dans le test : remplacé.
+- Correctif en cours de chantier : `graine_admise_kit` rend `logical(0)` sur un vecteur vide (`split_das` ne le supporte
+  pas) — cas d'une lettre sans profil dans la pré-passe des plafonds, vu en démo.
+
+**Tests.** Helpers : +1 assertion (graine admise / codes / exclusion disjointe DP puis graine / sans colonne de graine /
+textes / légende). SQLite, projet sous kit réduit : +1 assertion (sélection : profils à graine hors kit exclus, comptés,
+imprimés, codes et comptes par population au méta) ; l'assertion « livrable sous kit réduit » est réécrite : ZÉRO DAS hors
+kit sur les deux branches, `TOTAL anomalies = 0`, exclusions et légende au rapport.
+
+#### Vérifications (2026-12-04)
+
+| Passe | Résultat |
+|---|---|
+| `tests/test_helpers.R` avec / sans arrow | 404 / 401 (+1) |
+| `tests/test_chaines_sqlite.R` avec / sans arrow | 220 / 220 (+1 ; empreinte longs C2 = `a54029641743361a` inchangée dans les deux modes ; empreintes catalogue / `id_profil` / tirable courts / identifiants courts == valeurs figées, sous kit neutre et sous kit réduit) |
+| `demo/creer_base_demo.R` + `demo/lancer_demo.R` avec / sans arrow | verts, sous le kit fixture « reduit » : 42 longs (1 pédiatrie, 41 adulte), 1 760 courts, **`TOTAL anomalies = 0`** |
+| `01_preparation_donnees.Rmd` (`--raz`) puis `02_campagne.Rmd` en mode démo, avec / sans arrow | verts, de haut en bas (11 chunks / 1 sauté ; 14 / 1), `TOTAL anomalies = 0` |
+
+Volumes de la démo (identiques avec et sans arrow) : « 391 profils exclus, 1200 scénarios potentiels : doctrine kit, DP
+interdit (3 DP : E6600, I500, K802) » ; « 287 profils exclus : doctrine kit, graine hors kit (E6600 = 144, E6602 = 49,
+M199 = 47, D649 = 43, I500 = 25 ; occurrences dans les graines exclues) » ; courts : « 65 profils exclus, 819 scénarios
+potentiels » ; rapport : « doctrine kit : anomalies = 0 (dont portées par la graine des profils longs = 0) ». Les longs de la
+démo passent de 113 à 42 (→ Q109). Projet de test sous kit réduit (même base fictive) : mêmes 287 profils exclus pour graine
+hors kit ; livrable K1 : zéro DAS hors kit, `TOTAL anomalies = 0`.
+
+`tests/ancien_20260914/` : intact. Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test : intactes.
+
+#### Questions (aucune action non autorisée)
+
+- **Q109** — La démo sous kit réduit ne produit plus que 42 scénarios longs (1 en pédiatrie, 41 en adulte ; 113 avant
+  Q98) : dans la base fictive, 287 profils sur les 656 à DP admis portent en graine un des cinq codes que le kit fixture
+  réduit retire (E6600, E6602, M199, D649, I500). La démo reste verte et montre la doctrine, mais sa branche longs est
+  devenue maigre. Faut-il alléger le kit fixture réduit de la démo (retirer moins de codes fréquents en graine) ou enrichir
+  la base fictive ? Rien n'est modifié.
+- **Q110** — Sur le corpus réel, le nombre de profils exclus pour graine hors kit n'est pas connu d'avance (l'audit situe
+  I500 à 210 occurrences et E6600 à 7, à situer entre graines et DAS tirés). Comme pour Q108, le compte exact et la liste des
+  codes seront imprimés à la première sélection de C2 et consignés au méta ; à examiner à ce moment-là.

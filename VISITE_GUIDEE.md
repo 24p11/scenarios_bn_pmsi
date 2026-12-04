@@ -644,12 +644,16 @@ les graines ni sur le catalogue** — c'est ce qui garantit qu'aucun identifiant
 2. **aux cibles de la conversion E669 → E660x** : ce sont les E660x codables du kit (`cibles_e660_kit`), plus une liste figée ;
 3. **à la sélection** : un profil long (ou un pivot court) dont le DP est interdit en DP ou non codable est écarté à la
    LECTURE, avant les quotas (`exclure_dp_interdits`) — le catalogue et le tirable restent intacts, l'exclusion est comptée ;
+   de même un profil long dont la **graine** porte un code absent du kit, non codable ou interdit en DAS
+   (`graine_admise_kit` ; « N profils exclus : doctrine kit, graine hors kit », codes au méta de sélection). Les pivots
+   courts n'ont pas de graine : cette garde y est sans objet ;
 4. **au contrôle du livrable** (`controle_kit`, section 5c du rapport) : DP, DAS et « tokens non-code » hors kit sont
    comptés au total des anomalies et chiffrés par code.
 
-Conséquence assumée (décision utilisateur du 2026-12-03) : un code hors kit **porté par la graine** d'un profil long
-n'est pas retiré — la graine fait partie de l'identité du profil. Il apparaît au livrable, et le contrôle le compte en
-le marquant « porté par la graine ». La provenance du kit (`millesime_kit`, `version_livraison`) est une clé du magasin
+La graine fait partie de l'identité du profil : elle n'est jamais corrigée. C'est donc le PROFIL qui est écarté quand sa
+graine porte un code hors kit (Q98 actée le 2026-12-04, qui remplace la décision « compter, ne pas corriger » de la
+veille) : le critère « TOTAL anomalies = 0 » est vrai pour toute campagne nouvelle, démo comprise. Seule l'adoption d'un
+corpus historique peut encore montrer des restes « portés par la graine », à titre informatif. La provenance du kit (`millesime_kit`, `version_livraison`) est une clé du magasin
 des références : changer de kit met les références filtrées « en écart » (`FORCER_REFS`) ; sans kit, les étapes
 s'arrêtent sur un message qui renvoie au chunk `importer_codes_kit`.
 

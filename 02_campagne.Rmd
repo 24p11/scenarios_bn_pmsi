@@ -340,9 +340,9 @@ même campagne est réécrite à l'identique. Restart R avant sur la base réell
 #   top30_das_par_cmd_<C>.csv ; inscrit aussi le registre en fin de course quand REGISTRE_ACTIF est TRUE (le chunk suivant le confirme).
 # Ce que vous verrez : « corpus <C> : dossier créé », une ligne par lot relu, « livrable monofichier : N lignes (longs = …, courts = …) »,
 #   puis le rapport complet imprimé (critère : « TOTAL anomalies = 0 »). Durée : dizaines de minutes en production ; secondes en démo.
-#   Le rapport porte la section « 5c. Doctrine kit courant » (zéro code hors kit attendu : DP, DAS, tokens non-code). Des restes n'y
-#   apparaissent que s'ils sont PORTÉS PAR LA GRAINE d'un profil (jamais filtrée : identifiants intacts) : ils sont chiffrés par code
-#   et comptés au total. En démo, le kit fixture en laisse volontairement (TOTAL anomalies > 0, tous « portés par la graine »).
+#   Le rapport porte la section « 5c. Doctrine kit courant » (zéro code hors kit attendu : DP, DAS, tokens non-code) : elle rappelle
+#   les exclusions faites à la sélection (« N profils exclus, M scénarios potentiels : doctrine kit, DP interdit » ; « N profils exclus :
+#   doctrine kit, graine hors kit ») avec la légende de M. Le critère « TOTAL anomalies = 0 » vaut pour toute campagne nouvelle, démo comprise.
 etape_finalisation()         # fusionner = TRUE pour forcer un fichier unique au-delà de SEUIL_MONOFICHIER
 etat_pipeline()
 ```

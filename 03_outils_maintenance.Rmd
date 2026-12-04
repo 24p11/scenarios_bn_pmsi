@@ -79,7 +79,9 @@ pas extrait de la base : c'est une **référence importée**, fournie par le pro
 livraison : un code par ligne, avec ses drapeaux « codable en MCO », « interdit en DP », « interdit en DAS »). Ce chunk le
 dépose dans `10_references/ref_codes_kit.parquet`, avec un fichier compagnon `ref_codes_kit_meta.yaml` qui garde sa
 provenance (millésime, version de livraison, date d'import, chemin source). Le `codes.csv` lui-même n'est pas versionné
-dans ce dépôt. Données ATIH publiques : la référence est exportable.
+dans ce dépôt. Données ATIH publiques : la référence est exportable. Sur le poste réel, l'import est toujours **explicite**
+(ce chunk) ; la variable d'environnement `SCENARIOS_PMSI_KIT_CSV` (import automatique) est une commodité réservée aux tests
+et à la démo, à ne jamais poser en production.
 
 ```{r importer_codes_kit, eval=FALSE}
 # Ce que ce chunk TOUCHE : 10_references/ref_codes_kit.parquet et ref_codes_kit_meta.yaml (créés ou REMPLACÉS).

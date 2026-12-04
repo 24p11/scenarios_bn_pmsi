@@ -256,7 +256,8 @@ Toujours commencer par son chunk `session` (empreinte de version, dernier commit
    Les longs sont RE-HABILLÉS à l'habillage courant (une ligne par scénario, durée et modes re-tirés, DPEC / TPEC recalculés ;
    DAS, graines, identifiants, registre inchangés) ; `rapport_adoption_<C>.txt` ; prérequis : kit importé, références à jour.
 0. **Import du kit ATIH** (`importer_codes_kit`) : `importer_codes_kit(CHEMIN_CODES_CSV)` — la référence importée
-   `ref_codes_kit` (doctrine kit courant : plus aucun code hors kit dans les campagnes nouvelles).
+   `ref_codes_kit` (doctrine kit courant : plus aucun code hors kit dans les campagnes nouvelles). Import toujours
+   EXPLICITE sur le poste réel ; `SCENARIOS_PMSI_KIT_CSV` (import automatique) est réservée aux tests et à la démo.
 3. **Rétro-inscription** (`retro_inscription_longs`, `retro_inscription_courts`) : registre seul, cas « registre perdu »
    (`etape_retro_inscrire(dossier_selection, dossier_chunks, campagne)`, `etape_retro_inscrire_courts(campagne, fichier)`).
 4. **Palier de mesure** (`palier_surcharge` → Restart R → `session` → `palier_tirage` → `vider_palier`) :
