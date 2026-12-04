@@ -2250,3 +2250,280 @@ fichiers produits, aucune logique de calcul touchée.
 
 Vérifications du micro-lot : helpers 386 (avec arrow) / 383 (sans), SQLite 202 / 202 (empreinte longs inchangée), démo et notebooks
 01 / 02 verts avec et sans arrow ; méta des références de la démo : 8 références « interne », `ref_substitution_imprecis` « exportable ».
+
+---
+
+## 27. Chantier « doctrine kit courant + adoption réparée »
+
+**Objectif.** Plus aucun code hors du kit ATIH 2025 dans les campagnes nouvelles, et une adoption qui produit un livrable aux
+standards courants — **sans toucher aux identifiants** : recettes `id_v1` / `id_courts_v1` et graines intactes, catalogue et
+tirable courts intacts (empreintes figées avant le chantier, §27.9). Commit de base : `b56a7cc`.
+
+### 27.1 L'audit (les chiffres qui motivent le chantier)
+
+Audit du corpus réel, 474 077 scénarios distincts :
+
+| Constat | Chiffre |
+|---|---|
+| DAS M1426 / M1427 / M1467 (codes supprimés par l'ATIH, absents du kit) | 9 846 DAS dans 4 834 scénarios — jamais dans une graine ni en DP (ils viennent des références) |
+| DAS littéral « NA » (le mot, écrit comme un code) | 5 534 DAS dans 3 020 scénarios, 100 profils |
+| DAS I500 (père non codable ; I5000 est le code codable) | 210 |
+| DAS E6600 (supprimé ; cibles codables : E6603 et suivants) | 7 |
+| Lignes dont le DP est interdit en position de DP (I693, I694, I690, I691, T918) | 313 lignes, 36 profils |
+| Livrable ADOPTÉ du 2026-12-03 : longs à durée + modes d'entrée / sortie NA | 97 034 |
+| idem : durées < 3 nuits dans une classe « > 3 nuits » | 38 923 |
+| idem : tenues admin par scénario, sans suffixe | 2,97 en moyenne |
+
+Le kit réel (livraison `recode-icd_fiches_generation_70ff953_atih-2025/codes.csv`, lu en lecture seule pour caler le format) :
+42 897 codes, millésime 2025, livraison `70ff953` ; `statut_mco` : cause_externe 26 536 (codables, interdits en DP), codable
+13 366, pere_interdit 2 077, interdit_dp_dr 441, supprime 401, interdit_dp 76 ; `codable_mco = false` ⇔ `interdit_das = true`
+(2 478 codes) ; 360 codes portent une extension « + » (B24+0, C189+0…). M1426 / M1427 / M1467 en sont ABSENTS (M142 codable) ;
+I500 père interdit, I5000 codable ; E6600 / E6601 / E6602 supprimés, E6603…E6607 et E6609 codables ; E669 père interdit,
+E6690…E6692 supprimés ; I693, T918 interdits en DP.
+
+### 27.2 Référence IMPORTÉE `ref_codes_kit` (un nouveau type de référence)
+
+**Doctrine « référence importée ».** Jusqu'ici toute référence était EXTRAITE de la base (`NOMS_REFS`, `etape_refs`) ou de
+DOCTRINE (yaml versionnés). Troisième type : la référence **importée**, fournie par un autre projet sous forme de fichier
+livré. Règles : (1) elle est déposée dans `10_references/` par un OUTIL D'IMPORT du notebook 03, jamais par `etape_refs`, et
+`FORCER_REFS` ne l'efface pas ; (2) elle porte son propre méta de provenance `<nom>_meta.yaml` (pas `_meta.yaml`, qui est
+celui du magasin) : millésime, version de livraison, date d'import, chemin source ; (3) elle a un statut (§26.7) ; (4) son
+fichier source n'est pas versionné ici ; (5) sa provenance est une CLÉ du magasin qu'elle conditionne. La CCAM suivra ce schéma.
+
+**Ce qui est fait.**
+- `config.R` : `REFS_IMPORTEES`, `NOM_REF_KIT`, `MOTIF_CODE_DAS` ; `ref_codes_kit` ajoutée à `REFS_EXPORTABLES` (données ATIH
+  publiques). Elle n'entre PAS dans `NOMS_REFS` (rien à extraire).
+- `helpers.R` section M1 : `lire_csv_kit`, `preparer_kit` (validation bloquante : colonnes attendues, drapeaux booléens, clé
+  unique, UNE provenance, CSV non vide), `indexer_kit`, `das_admis_kit` / `dp_admis_kit`, `motif_das_kit` / `motif_dp_kit`.
+  Jointure sur **`code_atih`** (format PMSI sans point ; la colonne `code` porte le point), normalisée des deux côtés.
+- `etapes.R` : `importer_codes_kit(chemin_csv)` (écrit `ref_codes_kit.parquet` + `ref_codes_kit_meta.yaml`, imprime le
+  résumé, signale un kit remplacé et un magasin de références passé en écart), `charger_kit` (index en session), 
+  `config_magasins()` (valeurs effectives + provenance du kit), `message_kit_absent`.
+- **Garde.** `CLES_MAGASINS$references` reçoit `millesime_kit` et `version_livraison` (`CLES_KIT`) : un changement de kit met
+  les références en écart → `FORCER_REFS` ; des références antérieures à la doctrine kit (méta sans ces clés) sont en écart
+  dès qu'un kit est présent. **Kit absent** → `etape_refs` et toute étape qui garde les références s'arrêtent sur :
+  « … référence importée ref_codes_kit absente … Importer d'abord : 03_outils_maintenance.Rmd, chunk importer_codes_kit ».
+  `etat_pipeline` affiche le kit (ou « KIT ABSENT ») sur la ligne `etape_refs`.
+- **Kit fixture.** `demo/generateur_donnees_fictives.R` : `generer_kit_fixture(chemin, variante)` — aucun tirage aléatoire,
+  la base fictive n'en dépend pas. Variante « neutre » (tout codable : bras témoin) et « reduit » (collisions du kit 2025
+  reproduites sur les codes fictifs : E6600-2 supprimés, I500 et E669 pères interdits, M199 ABSENT, K802 interdit en DP
+  seulement, D649 interdit en DAS seulement, H360 supprimé).
+
+**Écarts.**
+- *Import automatique pour les tests et la démo* : quand le kit est absent ET que la variable d'environnement
+  `SCENARIOS_PMSI_KIT_CSV` est posée, `etape_refs` importe ce CSV (c'est ainsi que la démo et les tests, qui n'ont pas de
+  notebook 03, reçoivent leur kit fixture). Sans la variable : arrêt actionnable. Non prévu au brief → Q105.
+- La provenance du kit n'est PAS une clé de la config (`NOMS_CONFIG_META` inchangé) : elle est lue dans le méta du kit.
+
+### 27.3 Filtre des références pourvoyeuses de codes
+
+À la construction (`etape_refs`, après chaque fabrique : `appliquer_doctrine_kit`), les références qui FOURNISSENT des codes
+aux tirages perdent les lignes dont un code est absent du kit, non codable ou interdit en DAS :
+
+| Référence | Colonne(s) filtrée(s) | Remarque |
+|---|---|---|
+| `ref_das_aigu` | `das` | complétion des longs |
+| `ref_das_chronique` | `das` | saturation des courts ; néo-codes diabète (`E10`, `E11i`, `E11ni`) EXEMPTÉS : marqueurs internes, jamais au livrable |
+| `ref_paires_chroniques` | `das_a`, `das_b` | une paire dont l'un des codes est hors kit est retirée |
+| `ref_comp_diabete` | le code ENGENDRÉ (néo-code × complication, 8 → 9 comme au tirage) | `filtrer_comp_diabete_kit` |
+| astérisques du diabète (`codes_diab`, doctrine yaml) | `code` | filtrés au chargement du contexte de tirage |
+
+Imprimé par référence : « N codes exclus par la doctrine kit (L lignes, effectif E) : <10 premiers avec effectif et motif> »,
+consigné au méta du magasin (`doctrine_kit$filtre`, conservé pour les références sautées). **AUCUN filtre sur les graines ni
+sur le catalogue** ; les colonnes `diag2` des références (clés de strate, qui doivent épouser le catalogue) ne sont pas
+filtrées. Non filtrées non plus : `ref_distribution_e660` (ne fournit pas de codes : elle pondère les cibles, restreintes
+par ailleurs), `ref_nb_chroniques` (aucun code), `ref_v_admin_*` et `ref_pivots_courts` (`diag2` = clé / DP, traité à la
+sélection), `ref_substitution_imprecis` (aval, inchangée — brief (c)).
+
+### 27.4 E669 → E660x : cibles dérivées du kit
+
+`convertir_e669`, `classes_e660`, `repartir_e669_nu`, `convertir_e669_comptes` reçoivent un argument `cibles` (défaut `NULL`
+= comportement d'origine, inchangé). Les fabriques passent `cibles_e660_kit(kit)` — les E660x codables du kit — sur les
+colonnes POURVOYEUSES seulement (`das` de `ref_das_chronique` et `ref_das_aigu`, `das_a` / `das_b` des paires). Mécanique de
+répartition (plus forts restes) inchangée. Un E669x dont l'image E660x est supprimée redevient un E669 « nu », réparti sur
+les cibles ; la distribution observée est restreinte aux cibles.
+
+**Écarts (consignés).**
+- *Périmètre* : la conversion des clés `diag2`, du catalogue, des pivots courts, des `v_admin` et de
+  `ref_substitution_imprecis` garde ses cibles d'origine. Y toucher changerait les graines et les `diag2` du catalogue, donc
+  les `id_profil` — interdit par le brief. Conséquence : un profil dont le DP est E6600 reste au catalogue et est écarté à
+  la sélection comme DP non codable (§27.5) → Q100.
+- *Repli* : si AUCUNE classe observée n'est parmi les cibles, la cible est `E660<BARE_E669_DEFAUT>` si elle est codable,
+  sinon la DERNIÈRE cible du kit (E6609 au kit 2025) → Q99.
+- Un E6600 / E6601 / E6602 codé TEL QUEL dans la base n'est pas re-ciblé : il est retiré par le filtre §27.3 (compté).
+- `convertir_e669_combo` et `convertir_e669_distinct` (graines du catalogue, usage historique) ne sont PAS modifiées.
+
+### 27.5 DP interdits
+
+`etape_selection_longs` : les profils dont `diag2` est interdit en DP ou non codable sont écartés à la LECTURE du catalogue,
+avant le compte des DP et les quotas (les trois modes ; le catalogue reste intact, `nrow_catalogue` du méta reste le
+catalogue entier). Imprimé : « N profils exclus, M scénarios potentiels : doctrine kit, DP interdit (codes) » ; au méta de
+sélection : `doctrine_kit` (kit, codes, motifs, par population). `etape_tirage_courts` : un pivot dont le DP est interdit
+n'est pas tiré (même ligne imprimée, `doctrine_kit` au méta des courts, tirable intact).
+
+**Définition de M (écart : le brief ne la fixe pas).** Longs `quota_dp_fixe` : X de la population pour chaque DP exclu (ce que
+le quota lui aurait donné) ; `quota_dp` : DP exclus × quota par DP ; `catalogue_complet` : profils × variantes. Courts : la
+part du budget que ces pivots auraient reçue au poids → Q107. La version du kit est consignée au méta de sélection mais n'en
+est pas une clé bloquante → Q102.
+
+### 27.6 Le token « NA »
+
+Cause : `collapse_graine` rend le texte `"NA"` pour une graine vide ; l'assemblage le collait dans `diagnostic_associes`.
+Correctif : `nettoyer_tokens_das` (filtre NA, `"NA"`, vide) AVANT le collage dans `sample_das_long` et `sample_das_court`,
+et `nettoyer_das_colle` à l'adoption (les deux branches). **Les graines restent telles quelles** : la colonne `graine` de
+sortie vaut toujours `"NA"`, le catalogue et les identifiants ne bougent pas (la recette `id_v1` porte sur la graine).
+
+**Écart (motif).** Le brief propose l'assertion `^[A-Z][0-9A-Z]+$` — qui ACCEPTE « NA » et refuse les 360 codes à « + » du
+kit. Motif retenu : `MOTIF_CODE_DAS = ^[A-Z][0-9]{2}[0-9A-Z+]*$` (une lettre, deux chiffres, puis chiffres / lettres / +) → Q97.
+
+### 27.7 Contrôles « zéro code hors kit » du livrable
+
+`controle_kit` (helpers M5), appliqué aux deux branches dans `etape_finalisation` : (a) `dp_hors_kit` — DP absent du kit, non
+codable ou interdit en DP ; (b) `das_hors_kit` — DAS absent, non codable ou interdit en DAS ; (c) `tokens_non_code`. Section
+« 5c. Doctrine kit courant » du rapport (une ligne par branche / population, restes par code), **comptés au TOTAL anomalies**,
+méta du livrable `doctrine_kit`. À l'adoption : mêmes contrôles, INFORMATIFS (rapport d'adoption section D, méta ; non comptés).
+
+**Décision utilisateur du 2026-12-03 (consignée).** Un profil long dont la GRAINE porte un code hors kit : *aucune action,
+compter*. Le profil est tiré, le code apparaît au livrable, le contrôle le compte et le marque « porté par la graine »
+(`das_hors_kit_graine`, colonne `dont_graine`). Un `TOTAL anomalies > 0` est donc possible sous un kit qui supprime un code
+présent dans des graines → Q98.
+
+### 27.8 Adoption : re-habillage des longs
+
+**Défaut confirmé sur pièces** : l'adoption recopiait l'habillage de l'ancien corpus (tenues multiples sans suffixe, durée +
+modes NA, durées < 3). L'habillage est la couche rejouable : `etape_adopter_campagne` (1) prépare l'ancien corpus comme avant
+(`preparer_longs_adoptes` : identifiants, `hash_das`, registre — écrits AVANT le re-habillage, donc inchangés) ; (2)
+`rehabiller_longs_adoptes` retire `COLS_ADMIN` + `duree` (+ `repli_admin`), garde UNE ligne par `id_scenario`, rejoue
+`habiller_admin` (photographie courante pondérée par n, périmètre de durée, repli hiérarchique, `NB_VARIANTES_ADMIN_LONGS`,
+suffixe -aN si N > 1) et recalcule DPEC / TPEC avec la durée re-tirée ; (3) retire les tokens « NA » des deux branches ;
+(4) applique les contrôles de la finalisation (zéro NA d'habillage, lignes = scénarios × N, durées dans `DUREE_LONGS`,
+distribution de `repli_admin`) et les contrôles du kit à titre informatif ; (5) écrit `rapport_adoption_<C>.txt` (le
+`rapport_<C>.txt` reste l'annexe d'origine) et le méta (`habillage_longs` avant / après, `tokens_na_retires`, `doctrine_kit`).
+Seed : `seed_campagne(SEED, campagne) + 4e6` (déterministe : relance = même livrable). Courts historiques adoptés tels quels.
+
+**Points à connaître.** L'adoption exige désormais le kit et un magasin de références à jour (garde standard : elle lit
+`ref_v_admin_longs`). `hash_das` du livrable adopté porte sur les DAS tels que tirés, AVANT retrait des tokens « NA »
+(c'est la valeur du registre). `verifier_adoption` compte les scénarios sans le suffixe -aN. Une campagne déjà adoptée se
+ré-adopte en relançant l'outil sur les mêmes sources (réécriture idempotente, registre inchangé) → Q104.
+
+### 27.9 Empreinte canonique de la branche longs : justification AVANT, et constat
+
+**Justification préalable (procédure CLAUDE.md §3).** Deux mécanismes du chantier peuvent légitimement changer la branche
+longs d'une campagne : (i) le filtre des tokens « NA » (un scénario dont la graine est vide perd le DAS « NA ») ; (ii) le
+kit (références filtrées, cibles E669, profils à DP interdit exclus). Ni l'un ni l'autre ne touche la graine, les pivots ou
+la recette : **les `id_profil` de la fixture doivent être identiques avant et après**.
+
+**Preuve d'identité des identifiants.** Empreintes calculées sur le commit `b56a7cc` AVANT toute modification (copie de
+travail de la suite, hors dépôt), puis figées dans `tests/test_chaines_sqlite.R` et vérifiées après, sous kit neutre ET sous
+kit réduit : catalogue complet `a396c5fb7de23ada` (1 047 profils, 18 colonnes), `id_profil` `18d3332291bb9cac`, tirable
+courts `51e8e8ba359cd8e0` (165 pivots), identifiants courts `18386489d3546c0a`.
+
+**Constat — écart au brief §7 : pas de re-figeage.** La campagne fixture C2 ne tire aucun profil à graine vide, et la suite
+historique tourne sous le kit fixture NEUTRE (tous les codes fictifs codables) : l'empreinte canonique reste
+**`a54029641743361a`** (54 lignes, 36 colonnes), inchangée. Aucune nouvelle valeur n'est donc proposée. Le kit neutre est le
+bras témoin : il prouve que la doctrine ne change rien quand le kit n'exclut rien. Le kit réduit est exercé dans un projet
+dédié (`projet_v8_kit`), par des propriétés et non par une empreinte figée → Q101.
+
+**Tests d'identité avec les anciens scripts (`tests/ancien_20260914/`, INTACT) : périmètre recadré.** Ces instantanés
+sourcent les helpers courants : ils héritent du filtre « NA » et restent identiques au nouveau flux. Assertions recadrées :
+(1) « graine conservée » — la graine vide n'est plus attendue dans les DAS ; (2) liste des fichiers de `10_references`
+(+ kit et son méta) ; (3) adoption C0 — longs = une ligne par scénario du registre (et non plus les lignes du corpus source) ;
+(4) statuts — `REFS_EXPORTABLES` ⊂ `NOMS_REFS` ∪ `REFS_IMPORTEES` ; (5) projet réorganisé — ses références, antérieures au
+kit, sont en écart : la suite l'affirme, puis déclare les clés du kit à leur méta pour dérouler la suite sans re-extraction.
+
+### 27.10 Mode démo : garde « poste réel »
+
+`refuser_poste_reel(racine)` (demo/mock_pratihque.R), appelée par `demo/session_demo.R` avant tout effet : si
+`config_locale.R` existe à la racine du dépôt → stop « poste réel détecté — le mode démo est réservé aux environnements de
+test ; supprimez config_locale.R si c'est vraiment voulu ». Chunks `mode_demo` de 01 et 02 : en-tête mis à jour. La démo
+écrit son kit fixture (`demo/resultats/kit_fixture/codes.csv`, variante « reduit ») et pose `SCENARIOS_PMSI_KIT_CSV`.
+
+### 27.11 Documentation
+
+`VISITE_GUIDEE.md` : §5f (trois types de références, doctrine kit), §5g (l'adoption rejoue l'habillage), tableau des statuts,
+chronologie. `01_preparation_donnees.Rmd` : encadré FORCER_* (nouveau kit, kit absent), chunk `references`, chunk `mode_demo`.
+`02_campagne.Rmd` : chunk `mode_demo`, chunk `finalisation` (section 5c). `03_outils_maintenance.Rmd` : section 0b et chunk
+`importer_codes_kit`, en-tête et chunk `adoption`, trois lignes à la table des symptômes. `README.md` : une ligne. `RUN.md` :
+une ligne à la table des étapes, deux aux outils.
+
+### 27.12 Tests
+
+`tests/test_helpers.R` (+17) : kit fixture, `preparer_kit` et ses validations, index et motifs, `filtrer_ref_kit` (une et deux
+colonnes, exemptions), `filtrer_comp_diabete_kit`, cibles E669 (`convertir_e669`, `classes_e660`, `convertir_e669_comptes` :
+E6600 jamais cible, effectif conservé, kit neutre == sans cibles), token « NA », `sample_das_long` à graine vide,
+`controle_kit` et fusion, clés du magasin, `rehabiller_longs_adoptes`, `verifier_adoption`, garde du mode démo (avec / sans
+`config_locale.R`).
+
+`tests/test_chaines_sqlite.R` : kit neutre pour les sessions historiques ; garde figée des empreintes ; plus de token « NA »
+au livrable ; magasin réorganisé (kit absent → arrêt actionnable ; kit importé → écart → FORCER_REFS) ; **adoption réparée**
+(ancien corpus à tenues multiples + NA + durées courtes + tokens « NA » → une ligne par scénario, zéro NA, durées du
+périmètre, identifiants et registre bit-identiques, contrôles kit informatifs, déterminisme) ; **projet sous kit réduit**
+(références filtrées, E6600 jamais cible, catalogue et identifiants == empreintes figées, DP interdits exclus et comptés à
+la sélection et aux courts, livrable : zéro DP hors kit, zéro token non-code, zéro DAS hors kit côté courts, restes des
+longs tous portés par la graine et égaux au TOTAL anomalies ; changement de kit → écart ; kit absent → arrêt actionnable).
+
+### 27.13 Vérifications
+
+Base verte établie AVANT le chantier sur `b56a7cc` : helpers 386 / 383, SQLite 202 / 202, démo (277 longs, 1 963 courts,
+TOTAL anomalies = 0) et notebooks 01 / 02 verts avec et sans arrow.
+
+| Passe | Résultat |
+|---|---|
+| `tests/test_helpers.R` avec / sans arrow | 403 / 400 (+17) |
+| `tests/test_chaines_sqlite.R` avec / sans arrow | 219 / 219 (+17 ; empreinte longs C2 = `a54029641743361a` inchangée dans les deux modes ; empreintes catalogue / `id_profil` / tirable courts / identifiants courts == valeurs figées avant le chantier, sous kit neutre et sous kit réduit) |
+| `demo/creer_base_demo.R` + `demo/lancer_demo.R` avec / sans arrow | verts, sous le kit fixture « reduit » : 113 longs (34 pédiatrie, 79 adulte), 1 760 courts |
+| `01_preparation_donnees.Rmd` (`--raz`) puis `02_campagne.Rmd` en mode démo, avec / sans arrow | verts, de haut en bas (11 chunks / 1 sauté ; 14 / 1) |
+
+Volumes de la démo sous kit réduit (identiques avec et sans arrow) : sélection des longs — « 391 profils exclus, 1200 scénarios
+potentiels : doctrine kit, DP interdit (3 DP : E6600, I500, K802) » ; courts — « 65 profils exclus, 819 scénarios potentiels » ;
+rapport — « doctrine kit : anomalies = 129 (dont portées par la graine des profils longs = 129) », `TOTAL anomalies = 129` :
+uniquement des restes portés par la graine (Q98, Q103) ; zéro DP hors kit, zéro token non-code, zéro DAS hors kit côté courts.
+La baisse des longs de la démo (277 → 113) est l'effet attendu de l'exclusion de 3 DP fictifs sur 8.
+
+Projet de test sous kit réduit (`projet_v8_kit`) : références — 4 codes exclus de `ref_das_chronique` (E6600, I500, E6602,
+M199), 5 de `ref_das_aigu` (+ D649), 4 des paires, 0 de `ref_comp_diabete` ; E660x pourvus : E6609 seul (repli, Q99) ;
+livrable K1 : 10 DAS hors kit, tous portés par la graine, `TOTAL anomalies = 10`.
+
+Adoption (fixture) : l'ancien corpus longs des anciens scripts porte 108 lignes pour 86 scénarios (30 lignes à NA d'habillage,
+5 durées hors 3-100) → 86 lignes après re-habillage, zéro NA, toutes au niveau de repli 0.
+
+`tests/ancien_20260914/` : intact (aucune modification). Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test : intactes.
+
+### 27.14 Questions (aucune action non autorisée)
+
+- **Q94** (brief a) — Résidus de cohérence sexe / âge au corpus : 56 DAS du chapitre O (grossesse) chez des hommes ; 132 codes
+  P (périnatal) hors de la classe [0-1[, dont 31 chez des mères. Non traités ici (le kit ne porte pas ces contraintes).
+- **Q95** (brief b) — Environ 103 000 scénarios longs `lt_18` sont rangés dans des classes DPEC libellées « adultes ».
+  Typologie non modifiée.
+- **Q96** (brief c) — Les DAS imprécis et la substitution des DP imprécis restent à l'aval ; `ref_substitution_imprecis`
+  n'est ni filtrée par le kit ni modifiée.
+- **Q97** — Motif des tokens : `^[A-Z][0-9]{2}[0-9A-Z+]*$` retenu au lieu du `^[A-Z][0-9A-Z]+$` du brief (qui accepte « NA »
+  et refuse les codes à « + »). À confirmer.
+- **Q98** — Restes portés par la graine (décision du 2026-12-03 : compter, ne pas corriger) : ils entrent au TOTAL anomalies,
+  dont le critère affiché en 02 reste « = 0 ». Faut-il un critère à deux étages (« anomalies hors graine = 0 ») ou, à terme,
+  écarter à la sélection les profils dont la graine porte un code hors kit ? L'audit situe M1426 / M1427 / M1467 hors des
+  graines ; I500 (210) et E6600 (7) sont à situer sur le corpus réel.
+- **Q99** — Repli des cibles E669 quand aucune classe observée n'est codable : dernière cible du kit (E6609). À confirmer
+  (alternative : proportionnel uniforme sur les cibles, ou une cible nommée en config).
+- **Q100** — Conversion E669 du catalogue et des clés `diag2` non re-ciblée (identifiants intacts) : les profils à DP E6600
+  sont exclus à la sélection. Les re-cibler à la prochaine régénération du catalogue changerait leurs `id_profil` : décision
+  à prendre avec une régénération, pas ici.
+- **Q101** — Empreinte canonique des longs inchangée (`a54029641743361a`) sous kit neutre : pas de re-figeage. Souhaitez-vous
+  une SECONDE empreinte figée, sous kit réduit (procédure §3 : justification, puis valeur) ?
+- **Q102** — La version du kit est consignée au méta de sélection sans en être une clé : un changement de kit en cours de
+  campagne est arrêté par la garde des références, pas par celle de la sélection. Suffisant ?
+- **Q103** — La démo tourne sous le kit fixture « reduit » : elle montre la doctrine à l'œuvre mais affiche un
+  `TOTAL anomalies > 0` (restes portés par la graine), signalé dans le chunk `finalisation` de 02. Préférez-vous le kit neutre
+  en démo (total à 0, doctrine invisible) ?
+- **Q104** — Sur le poste réel, l'ordre imposé est : importer le kit (03), `FORCER_REFS` en 01 (connexion base), puis
+  relancer l'adoption de C1 pour réparer son livrable. L'adoption pourrait ne garder QUE la photographie admin (elle n'utilise
+  pas les références filtrées) et s'éviter la régénération : garde standard conservée ici, à arbitrer.
+- **Q105** — `SCENARIOS_PMSI_KIT_CSV` (import automatique du kit fixture pour les tests et la démo) : acceptable, ou
+  préférez-vous un appel explicite `importer_codes_kit` dans `lancer_demo.R` et un chunk démo en 01 ?
+- **Q106** — `ref_paires_chroniques` est filtrée (le brief la nomme) alors qu'elle est exportable et sert une mesure aval :
+  les paires historiques impliquant un code supprimé n'y figurent plus. `ref_distribution_e660` garde ses classes E6600-2
+  observées (inoffensives : restreintes aux cibles à l'usage). À confirmer.
+- **Q107** — Définition de « M scénarios potentiels » (§27.5) : à confirmer.
+- **Q108** — Sur le kit réel, 26 536 codes « cause externe » sont interdits en DP et 76 + 441 autres : tout profil du catalogue
+  dont le DP en fait partie sera exclu à la prochaine sélection (l'audit en compte 36). Le compte exact sera imprimé à la
+  première sélection réelle ; rien n'est retiré du catalogue.

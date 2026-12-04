@@ -1117,6 +1117,89 @@ ok("habillage courts : au repli, type_unite suit la tenue (colonne apportée en 
      grepl("colonnes apportées absentes.*type_unite", tryCatch(habiller_admin(d_tu, v_tu[, setdiff(names(v_tu), "type_unite")], list(PIVOTS_COURTS), COLS_ADMIN_COURTS, 1L), error = function(e) conditionMessage(e))) &&
      identical(formals(habiller_admin)$cols_apport, quote(c(COLS_ADMIN, "duree"))) && !"type_unite" %in% names(v_adm))
 ok("statut des références (Q88, Q93 actées) : ref_substitution_imprecis et ref_paires_chroniques exportables (agrégats seuillés, usage aval déclaré) ; v_admin_longs / v_admin_courts internes ; toute référence non marquée est interne par défaut ; REFS_EXPORTABLES inclus dans NOMS_REFS ; statuts_refs = liste nommée prête pour le méta",
-   all(statut_ref(c("ref_substitution_imprecis", "ref_paires_chroniques")) == "exportable") && all(statut_ref(c("ref_v_admin_longs", "ref_v_admin_courts", "ref_pivots_courts", "ref_inconnue")) == "interne") && all(REFS_EXPORTABLES %in% NOMS_REFS) &&
+   all(statut_ref(c("ref_substitution_imprecis", "ref_paires_chroniques")) == "exportable") && all(statut_ref(c("ref_v_admin_longs", "ref_v_admin_courts", "ref_pivots_courts", "ref_inconnue")) == "interne") && all(REFS_EXPORTABLES %in% c(NOMS_REFS, REFS_IMPORTEES)) && identical(REFS_IMPORTEES, "ref_codes_kit") && statut_ref("ref_codes_kit") == "exportable" && !any(REFS_IMPORTEES %in% NOMS_REFS) &&   # §27 : la référence importée est exportable, hors NOMS_REFS
+    
      sum(statut_ref(NOMS_REFS) == "exportable") == 2 && identical(names(statuts_refs(NOMS_REFS)), NOMS_REFS) && statuts_refs(NOMS_REFS)[["ref_paires_chroniques"]] == "exportable" && is.list(statuts_refs(NOMS_REFS)))
+
+cat("\n# chantier « doctrine kit courant + adoption réparée » (journal §27)\n")
+source(file.path(racine, "demo", "generateur_donnees_fictives.R"))
+f_kr <- file.path(tempdir(), "kit_helpers", "reduit.csv"); f_kn <- file.path(tempdir(), "kit_helpers", "neutre.csv")
+kr_csv <- generer_kit_fixture(f_kr, "reduit"); kn_csv <- generer_kit_fixture(f_kn, "neutre")
+pk <- preparer_kit(lire_csv_kit(f_kr), f_kr); ik <- indexer_kit(pk$kit); ikn <- indexer_kit(preparer_kit(lire_csv_kit(f_kn))$kit)
+ok("kit fixture du générateur : format de la livraison (10 colonnes, booléens true / false) ; « neutre » = tout codable, aucun interdit ; « reduit » = collisions du kit 2025 (E6600-2 supprimés, I500 et E669 pères interdits, M199 absent, K802 interdit en DP seulement, D649 interdit en DAS seulement)",
+   identical(names(kr_csv), COLONNES_KIT) && all(unlist(kr_csv[, c("codable_mco", "interdit_dp", "interdit_das")]) %in% c("true", "false")) && all(kn_csv$codable_mco == "true") && all(kn_csv$interdit_dp == "false") && all(kn_csv$interdit_das == "false") &&
+     !"M199" %in% kr_csv$code_atih && "M199" %in% kn_csv$code_atih && all(kr_csv$statut_mco[kr_csv$code_atih %in% c("E6600", "E6601", "E6602")] == "supprime") && all(kr_csv$statut_mco[kr_csv$code_atih %in% c("I500", "E669")] == "pere_interdit") &&
+     unique(kr_csv$version_livraison) == "fixture-reduit" && unique(kn_csv$version_livraison) == "fixture-neutre" && kr_csv$code[kr_csv$code_atih == "E1120"] == "E11.20")
+ok("preparer_kit : colonnes de la livraison, drapeaux logiques, méta de provenance (millésime, livraison, date d'import, chemin source, type importée, statut exportable, effectifs)",
+   identical(names(pk$kit), COLONNES_KIT) && is.logical(pk$kit$codable_mco) && is.logical(pk$kit$interdit_das) && pk$meta$millesime_kit == "2025" && pk$meta$version_livraison == "fixture-reduit" && pk$meta$date_import == as.character(Sys.Date()) &&
+     pk$meta$chemin_source == f_kr && pk$meta$type == "importee" && pk$meta$statut == "exportable" && pk$meta$n_codes == nrow(kr_csv) && pk$meta$n_codables_mco == sum(kr_csv$codable_mco == "true") && pk$meta$colonne_jointure == "code_atih")
+ok("preparer_kit : validations bloquantes — fichier introuvable, colonne manquante, drapeau non booléen, clé dupliquée, deux provenances, CSV vide",
+   { e <- function(x) tryCatch({ x; "" }, error = function(e) conditionMessage(e)); b <- lire_csv_kit(f_kr)
+     grepl("fichier introuvable", e(lire_csv_kit(file.path(tempdir(), "absent.csv")))) && grepl("colonnes manquantes.*interdit_das", e(preparer_kit(b[, setdiff(names(b), "interdit_das")]))) &&
+       grepl("valeurs non booléennes", e(preparer_kit(transform(b, codable_mco = "peut-être")))) && grepl("code_atih dupliqué", e(preparer_kit(rbind(b, b[1, ])))) &&
+       grepl("une seule provenance", e(preparer_kit(transform(b, version_livraison = c("a", rep("b", nrow(b) - 1)))))) && grepl("aucun code", e(preparer_kit(b[0, ]))) })
+ok("index du kit : admis en DAS = présent, codable, non interdit en DAS ; admis en DP = présent, codable, non interdit en DP ; motifs du rejet ; clé normalisée (sans point, majuscules, « + » conservé)",
+   identical(das_admis_kit(c("I10", "M199", "I500", "K802", "D649", "E6600", "E6605"), ik), c(TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, TRUE)) && identical(dp_admis_kit(c("I10", "M199", "I500", "K802", "D649"), ik), c(TRUE, FALSE, FALSE, FALSE, TRUE)) &&
+     identical(motif_das_kit(c("I10", "M199", "I500", "D649"), ik), c(NA, "absent du kit", "non codable", "interdit en DAS")) && identical(motif_dp_kit(c("J449", "M199", "E6600", "K802"), ik), c(NA, "absent du kit", "non codable", "interdit en DP")) &&
+     identical(normaliser_code_kit(c("e11.00", "B24+0", " I10 ")), c("E1100", "B24+0", "I10")) && all(das_admis_kit(kn_csv$code_atih, ikn)) && all(dp_admis_kit(kn_csv$code_atih, ikn)) && das_admis_kit("E11i", ik, exempts = "E11i") && !das_admis_kit("E11i", ik))
+ref_k <- tibble::tibble(diag2 = "I500", das = c("I10", "M199", "I500", "D649", "E11i", "K802"), nb_das = c(10, 20, 30, 40, 50, 60))
+fr <- filtrer_ref_kit(ref_k, "das", ik, "nb_das", exempts = c("E10", "E11i", "E11ni")); fr0 <- filtrer_ref_kit(ref_k, "das", ikn, "nb_das", exempts = c("E10", "E11i", "E11ni"))
+ok("filtrer_ref_kit : codes absents / non codables / interdits en DAS retirés de la colonne POURVOYEUSE (diag2, clé de strate, intact même hors kit) ; néo-codes diabète exemptés ; K802 (interdit en DP seulement) conservé ; exclus triés par effectif, motifs ; ligne imprimée « N codes exclus par la doctrine kit : … » ; kit neutre = aucun effet",
+   identical(fr$df$das, c("I10", "E11i", "K802")) && all(fr$df$diag2 == "I500") && fr$codes_exclus == 3 && fr$lignes_exclues == 3 && fr$effectif_exclu == 90 && identical(fr$exclus$code, c("D649", "I500", "M199")) && identical(fr$exclus$effectif, c(40, 30, 20)) &&
+     identical(fr$exclus$motif, c("interdit en DAS", "non codable", "absent du kit")) && grepl("^  ref_x : 3 codes exclus par la doctrine kit \\(3 lignes, effectif 90\\) : D649 \\(40, interdit en DAS\\) ; I500 \\(30, non codable\\) ; M199 \\(20, absent du kit\\)$", texte_exclus_kit("ref_x", fr)) &&
+     identical(fr0$df, ref_k) && fr0$codes_exclus == 0 && texte_exclus_kit("ref_x", fr0) == "  ref_x : 0 code exclu par la doctrine kit" && resume_exclus_kit(fr)$premiers$D649 == 40 && resume_exclus_kit(fr)$codes_exclus == 3 && length(resume_exclus_kit(fr0)$premiers) == 0)
+ok("filtrer_ref_kit sur deux colonnes (paires) : une paire dont l'un des deux codes est hors kit est retirée ; filtrer_codes_diab_kit : astérisque du diabète supprimé (H360) écarté",
+   { pa <- tibble::tibble(das_a = c("I10", "I10", "M199"), das_b = c("E785", "I500", "N189"), nb = c(7, 8, 9)); r <- filtrer_ref_kit(pa, c("das_a", "das_b"), ik, "nb"); fd <- filtrer_codes_diab_kit(codes_diab_fx, ik)
+     nrow(r$df) == 1 && r$df$das_b == "E785" && r$codes_exclus == 2 && r$effectif_exclu == 17 && identical(fd$exclus, intersect(codes_diab_fx$code, fd$exclus)) && "H360" %in% fd$exclus && !"H360" %in% fd$codes_diab$code && "N083" %in% fd$codes_diab$code })
+ok("filtrer_comp_diabete_kit : la ligne (néo-code, complication) dont le code rétro-codé est hors kit est retirée (complication 8 -> 9 comme au tirage) ; néo-code inconnu conservé",
+   { ik2 <- indexer_kit(preparer_kit(lire_csv_kit(f_kn))$kit[!kn_csv$code_atih %in% c("E1130", "E109"), ]); cd <- tibble::tibble(cage = "[60-70[", diabete = c("E10", "E11i", "E11ni", "E10", NA), comp = c("2", "3", "8", "9", "2"), nb = c(1, 2, 3, 4, 5))
+     r <- filtrer_comp_diabete_kit(cd, ik2); identical(r$df$comp, c("2", "8", "2")) && identical(names(r$df), names(cd)) && setequal(r$exclus$code, c("E1130", "E109")) && nrow(filtrer_comp_diabete_kit(cd, ikn)$df) == 5 })
+dist_k <- tibble::tibble(code = c("E6600", "E6605"), cage = NA_character_, sexe = NA_character_, part = c(0.6, 0.4)); cib <- cibles_e660_kit(ik)
+ok("cibles E669 dérivées du kit : E660x codables (réduit : E6603..E6609 ; neutre : E6600..E6609) ; E669x dont l'image est supprimée -> E669 nu (réparti ensuite) ; sans cibles (NULL) = comportement d'origine",
+   identical(cib, paste0("E660", 3:9)) && identical(cibles_e660_kit(ikn), paste0("E660", 0:9)) && identical(convertir_e669(c("E6690", "E6695", "E669", "I10", NA), cib), c("E669", "E6605", "E669", "I10", NA)) &&
+     identical(convertir_e669(c("E6690", "E6695", "E669", "I10", NA)), c("E6600", "E6605", "E669", "I10", NA)) && identical(convertir_e669(c("E6690", "E6695"), cibles_e660_kit(ikn)), convertir_e669(c("E6690", "E6695"))))
+ok("classes_e660 sous cibles : distribution restreinte aux cibles ; aucune classe observée parmi les cibles -> E660<défaut> s'il est codable, sinon la dernière cible ; aucune cible -> E669 laissé ; E6600 supprimé n'est JAMAIS une cible",
+   identical(classes_e660(dist_k, NA, NA, "0", cib)$code, "E6605") && identical(classes_e660(dist_k[1, ], NA, NA, "0", cib)$code, "E6609") && identical(classes_e660(dist_k[1, ], NA, NA, "5", cib)$code, "E6605") &&
+     identical(classes_e660(dist_k, NA, NA, "0", character(0))$code, "E669") && identical(classes_e660(dist_k, NA, NA, "0")$code, c("E6600", "E6605")) && identical(classes_e660(dist_k, NA, NA, "0", cibles_e660_kit(ikn)), classes_e660(dist_k, NA, NA, "0")))
+ok("convertir_e669_comptes sous cibles : E669 nu et E6690 répartis sur les seules cibles du kit (effectif conservé, plus forts restes) ; E6600 n'est jamais produit ; le E6600 BRUT reste (retiré ensuite par le filtre) ; kit neutre == sans cibles",
+   { d <- tibble::tibble(x = "a", das = c("E669", "E6690", "E6600", "I10"), n = c(10, 5, 7, 3)); r <- convertir_e669_comptes(d, "das", "x", "n", dist_k, "0", cib); r1 <- convertir_e669_comptes(d, "das", "x", "n", dist_k[1, ], "0", cib)
+     sum(r$n) == 25 && r$n[r$das == "E6605"] == 15 && r$n[r$das == "E6600"] == 7 && r1$n[r1$das == "E6609"] == 15 && !any(grepl("^E669", r$das)) &&
+       identical(filtrer_ref_kit(r, "das", ik, "n")$df$das |> sort(), c("E6605", "I10")) && identical(convertir_e669_comptes(d, "das", "x", "n", dist_k, "0", cibles_e660_kit(ikn)), convertir_e669_comptes(d, "das", "x", "n", dist_k, "0")) })
+ok("token « NA » : nettoyer_tokens_das filtre NA, \"NA\" et vide AVANT le collage ; nettoyer_das_colle idem sur la colonne collée (NA reste NA) ; motif des codes : « NA » rejeté, codes à « + » acceptés",
+   identical(nettoyer_tokens_das(c("I10", "NA", NA, "", "E785")), c("I10", "E785")) && identical(nettoyer_das_colle(c("NA I10", "NA", NA, "I10 E785", "")), c("I10", "", NA, "I10 E785", "")) &&
+     !grepl(MOTIF_CODE_DAS, "NA") && all(grepl(MOTIF_CODE_DAS, c("I10", "E1120", "B24+0", "C189+0", "R2630"))) && !any(grepl(MOTIF_CODE_DAS, c("", "na", "1I0", "E"))))
+set.seed(11); res_na <- purrr::map(1:30, ~ sample_das_long("HC", "1", "ge_18", "[60-70[", "04M05", "04M053", "N", "N", "J449", 4, "NA", ref_das_aigu = ref_aigu_fx, refs = refs_fx)) |> purrr::list_rbind()
+ok("sample_das_long, profil à graine VIDE (« NA » au catalogue) : la colonne graine reste « NA » (identifiants inchangés), plus aucun token « NA » dans diagnostic_associes, nb_das cohérent ; graine non vide : inchangée",
+   nrow(res_na) == 30 && all(res_na$graine == "NA") && !any(unlist(split_das(res_na$diagnostic_associes)) %in% c("NA", "")) && all(res_na$nb_das == lengths(split_das(res_na$diagnostic_associes))) && all(res_na$nb_das == 4) &&
+     all(res_l$graine == "I500 N189") && all(grepl(MOTIF_CODE_DAS, unlist(split_das(res_na$diagnostic_associes)))))
+liv_k <- tibble::tibble(diag2 = c("J449", "I500", "K802"), diagnostic_associes = c("I10 M199 NA", "I10", "D649 E785"), graine = c("M199", "", "E785"))
+ck <- controle_kit(liv_k, ik); ckn <- controle_kit(liv_k, ikn)
+ok("controle_kit : (a) DP non codable ou interdit en DP ; (b) DAS hors kit, dont portés par la graine ; (c) tokens non-code ; restes par code ; kit neutre : seul le token « NA » reste ; fusion par lots additive ; lignes de rapport et méta",
+   ck$dp_hors_kit == 2 && ck$das_hors_kit == 2 && ck$das_hors_kit_graine == 1 && ck$tokens_non_code == 1 && anomalies_kit(ck) == 5 && nrow(ck$par_code) == 5 &&
+     ck$par_code$dont_graine[ck$par_code$code == "M199"] == 1 && ck$par_code$dont_graine[ck$par_code$code == "D649"] == 0 && ck$par_code$motif[ck$par_code$code == "NA"] == "token non-code" && ck$par_code$motif[ck$par_code$code == "K802"] == "interdit en DP" &&
+     anomalies_kit(ckn) == 1 && ckn$tokens_non_code == 1 && anomalies_kit(controle_kit(liv_k[0, ], ik)) == 0 &&
+     { f <- fusionner_controles_kit(list(ck, ck, NULL)); f$das_hors_kit == 4 && f$dp_hors_kit == 4 && f$par_code$n[f$par_code$code == "M199"] == 2 && f$lignes == 6 } && anomalies_kit(fusionner_controles_kit(list())) == 0 &&
+     grepl("dp_hors_kit = 2 ; das_hors_kit = 2 \\(dont portés par la graine = 1\\) ; tokens_non_code = 1  <- ANOMALIE$", ligne_controle_kit("longs", ck)) && grepl("\\(informatif : corpus historique\\)$", ligne_controle_kit("longs", ck, informatif = TRUE)) &&
+     !grepl("ANOMALIE", ligne_controle_kit("x", controle_kit(liv_k[0, ], ik))) && meta_controle_kit(ck)$das_hors_kit_graine == 1 && length(meta_controle_kit(ck)$par_code) == 5)
+ok("magasin des références : millesime_kit + version_livraison en sont des clés — kit changé -> écart (FORCER_REFS) ; références antérieures à la doctrine kit (méta sans ces clés) -> écart dès qu'un kit est présent ; sans kit des deux côtés -> pas d'écart",
+   { cfg_k <- modifyList(valeurs_effectives_config(), list(millesime_kit = "2025", version_livraison = "70ff953")); m <- meta_magasin("references", cfg_k); f <- file.path(tempdir(), "m_refs_kit.yaml"); yaml::write_yaml(m, f); rt <- yaml::read_yaml(f)
+     v1 <- verifier_magasin("references", rt, modifyList(cfg_k, list(version_livraison = "abc1234"))); v2 <- verifier_magasin("references", meta_magasin("references", valeurs_effectives_config()), cfg_k)
+     all(CLES_KIT %in% CLES_MAGASINS$references) && !any(CLES_KIT %in% unlist(CLES_MAGASINS[c("partiels", "catalogue", "courts")])) && verifier_magasin("references", rt, cfg_k)$ok && !v1$ok && identical(v1$differences, "version_livraison") && grepl("FORCER_REFS", v1$message) &&
+       grepl("magasin = 70ff953 ; courant = abc1234", v1$message) && !v2$ok && identical(v2$differences, CLES_KIT) && verifier_magasin("references", meta_magasin("references", valeurs_effectives_config()), valeurs_effectives_config())$ok })
+vieux_h <- dplyr::bind_rows(d_l[1:2, ], d_l[1:2, ], d_l[1, ]); vieux_h$id_scenario <- c("pA-1", "pB-1", "pA-1", "pB-1", "pA-1"); vieux_h$graine <- "I10"; vieux_h$hash_das <- "h"
+vieux_h$mode_entree <- c(NA, NA, "8", "8", "8"); vieux_h$mode_sortie <- c(NA, NA, "8", "8", "8"); vieux_h$mdp <- c(NA, NA, "6", "6", "6"); vieux_h$duree <- c(NA, NA, 1, 2, 5); vieux_h$repli_admin <- 0L; vieux_h$DPEC <- "ancien"; vieux_h$TPEC <- "ancien"
+set.seed(21); rh <- rehabiller_longs_adoptes(vieux_h, v_adm, typo_t, 1L)
+ok("rehabiller_longs_adoptes (adoption réparée) : tenues multiples + NA + durées courtes -> UNE ligne par id_scenario, zéro NA d'habillage, durées du périmètre, repli tracé, DPEC / TPEC recalculés ; DAS, graine, id_scenario, hash_das intouchés ; état « avant » chiffré ; déterministe sous seed ; N = 2 -> suffixe -a2",
+   nrow(rh$df) == 2 && identical(sort(rh$df$id_scenario), c("pA-1", "pB-1")) && !anyNA(rh$df[, c(COLS_ADMIN, "duree")]) && all(rh$df$duree %in% DUREE_LONGS) && all(rh$df$repli_admin == 0) && !any(rh$df$DPEC == "ancien") && all(!is.na(rh$df$TPEC)) &&
+     all(rh$df$diagnostic_associes == "I10") && all(rh$df$graine == "I10") && all(rh$df$hash_das == "h") && rh$avant$lignes == 5 && rh$avant$scenarios == 2 && rh$avant$tenues_par_scenario == 2.5 && rh$avant$na_habillage == 2 && rh$avant$duree_hors_perimetre == 2 &&
+     rh$apres$na_habillage == 0 && rh$apres$duree_hors_perimetre == 0 && rh$apres$lignes_hors_multiplication == 0 && rh$apres$lignes_attendues == 2 && { set.seed(21); identical(rehabiller_longs_adoptes(vieux_h, v_adm, typo_t, 1L)$df, rh$df) } &&
+     { set.seed(22); r2 <- rehabiller_longs_adoptes(vieux_h, v_adm, typo_t, 2L); nrow(r2$df) == 3 && sum(grepl("-a2$", r2$df$id_scenario)) == 1 && dplyr::n_distinct(id_scenario_base(r2$df$id_scenario)) == 2 })
+ok("verifier_adoption : scénarios comptés SANS le suffixe de tenue -aN (longs re-habillés à N > 1)",
+   verifier_adoption(tibble::tibble(id_scenario = c("p-1", "p-1-a2", "k-1"), branche = c("long", "long", "court")), tibble::tibble(branche = c("long", "court")))$ok)
+ok("mode démo : refuser_poste_reel s'arrête si config_locale.R existe à la racine (poste réel), passe sinon ; session_demo.R l'appelle avant tout effet",
+   { d <- file.path(tempdir(), "racine_demo"); dir.create(d, showWarnings = FALSE); unlink(file.path(d, "config_locale.R")); sans <- isTRUE(refuser_poste_reel(d)); writeLines("# poste", file.path(d, "config_locale.R"))
+     err <- tryCatch({ refuser_poste_reel(d); "" }, error = function(e) conditionMessage(e)); sd <- readLines(file.path(racine, "demo", "session_demo.R"))
+     sans && err == "poste réel détecté — le mode démo est réservé aux environnements de test ; supprimez config_locale.R si c'est vraiment voulu" && any(grepl("refuser_poste_reel\\(racine\\)", sd)) &&
+       grep("refuser_poste_reel\\(racine\\)", sd)[1] < grep("generer_donnees_fictives\\(base_demo\\)", sd)[1] && !file.exists(file.path(racine, "config_locale.R")) })
+
 cat("\nTOUS LES TESTS SONT VERTS :", n_ok, "assertions\n")

@@ -66,7 +66,8 @@ posant, dans la console, le drapeau qu'il cite AVANT de relancer le chunk concer
 | Message du garde-fou | Drapeau à poser dans la console, puis relancer le chunk | Coût |
 |---|---|---|
 | magasin `00_partiels` en écart | `FORCER_PARTIELS <- TRUE` puis chunk `prep_data` et `partiels` | des heures (tout est recompté) |
-| magasin `10_references` en écart | `FORCER_REFS <- TRUE` puis chunk `references` (attendu UNE fois après une mise à jour du code qui change une photographie, ex. `type_unite` ajouté à celle des courts : la clé `COLS_ADMIN_COURTS` est citée) | quelques minutes à dizaines de minutes |
+| magasin `10_references` en écart | `FORCER_REFS <- TRUE` puis chunk `references` (attendu UNE fois après une mise à jour du code qui change une photographie, ex. `type_unite` ajouté à celle des courts : la clé `COLS_ADMIN_COURTS` est citée ; et à chaque **nouveau kit ATIH** importé — clés `millesime_kit` / `version_livraison` citées : les références sont filtrées par le kit, elles se régénèrent avec lui) | quelques minutes à dizaines de minutes |
+| « référence importée ref_codes_kit absente » | aucun drapeau : `03_outils_maintenance.Rmd`, chunk `importer_codes_kit` (une fois par livraison du kit), puis relancer | secondes |
 | magasin `30_courts` en écart | `FORCER_COURTS <- TRUE` puis chunk `references` | quelques minutes |
 | magasin `20_catalogue` en écart | `FORCER_CATALOGUE <- TRUE` puis chunk `catalogue` et `repartitionner` | dizaines de minutes |
 
@@ -83,6 +84,9 @@ garde-fou, jamais « pour être sûr ». Ils s'oublient au prochain Restart R.
 # Il installe un faux paquet pRatihque sur demo/base_demo.sqlite (créée si absente), copie le code dans
 # demo/resultats/projet_demo/ (stubs utils/referentiels), active la surcharge du profil « démo » (sorties
 # sous demo/resultats/) et pose SCENARIOS_PMSI_DEMO = 1 (le chunk `session` l'affiche). Voir demo/README.md.
+# Le kit ATIH y est un kit FIXTURE fictif (demo/resultats/kit_fixture/codes.csv), importé automatiquement par le chunk `references`.
+# GARDE : ce chunk REFUSE de s'exécuter si config_locale.R existe à la racine du dépôt — « poste réel détecté — le mode démo
+# est réservé aux environnements de test ; supprimez config_locale.R si c'est vraiment voulu ».
 source("demo/session_demo.R")
 ```
 
@@ -184,6 +188,11 @@ Statut : toutes ces tables sont **internes** (consommées par le pipeline sur la
 photographies admin ne sont pas seuillées, c'est ce statut qui le permet), sauf `ref_substitution_imprecis` et
 `ref_paires_chroniques`, **exportables** (agrégats seuillés à usage aval déclaré) ; le fichier compagnon du magasin le
 note table par table (champ `statut`).
+Les tables qui **fournissent des codes** aux tirages (`ref_das_aigu`, `ref_das_chronique`, `ref_paires_chroniques`,
+`ref_comp_diabete`) sont filtrées par le **kit ATIH courant** : un code que l'ATIH a supprimé, qui n'est plus codable ou
+qui est interdit en diagnostic associé n'y entre pas (le chunk l'annonce : « N codes exclus par la doctrine kit »). Le kit
+lui-même, `ref_codes_kit`, n'est pas extrait de la base : c'est une référence **importée** (03, chunk `importer_codes_kit`),
+exportable, rangée elle aussi dans `10_references/` avec son fichier de provenance.
 Neuf tables vont dans `10_references/`. La dixième, `ref_pivots_courts`, est **le catalogue des séjours courts**
 (0 à 2 nuits) : la liste de leurs **pivots** — un pivot est un profil de séjour court (mode d'hospitalisation,
 sexe, classe d'âge, GHM, diagnostic principal, durée) avec son effectif — rangée dans `30_courts/`.
@@ -194,7 +203,10 @@ des erreurs de codage, remplacés par la distribution réelle des codes précis)
 
 ```{r references}
 # Ce que fait ce chunk : calcule les tables de référence manquantes (10_references/) et le catalogue des courts (30_courts/).
-# Ce que vous verrez : une ligne par table (« calculée » ou « déjà présente, sautée »), le nombre de pivots du tirable.
+# Prérequis : le kit ATIH courant importé (ref_codes_kit ; 03_outils_maintenance.Rmd, chunk importer_codes_kit) — les références qui
+#   fournissent des codes aux tirages sont filtrées par lui (plus aucun code hors kit dans les campagnes nouvelles).
+# Ce que vous verrez : « doctrine kit courant : kit ATIH millésime …, livraison … », une ligne par table (« calculée » ou « déjà
+#   présente, sautée »), « N codes exclus par la doctrine kit : … » pour les tables filtrées, le nombre de pivots du tirable.
 # Durée : quelques minutes à quelques dizaines de minutes sur la base réelle ; secondes en démo.
 etape_refs()               # forcer = TRUE uniquement si un garde-fou vous l'a demandé (voir l'encadré FORCER_* en tête)
 ```
@@ -202,8 +214,10 @@ etape_refs()               # forcer = TRUE uniquement si un garde-fou vous l'a d
 *Si vous voyez* « magasin partagé references … en écart » ou « … courts … en écart » : le garde-fou a détecté
 qu'un magasin existant a été fabriqué avec d'autres paramètres (année de référence, seuils, années du
 tirable) ou par une version antérieure du code (la clé citée est alors `COLS_ADMIN_COURTS` ou `CLES_ADMIN_LONGS` :
-une photographie a changé de colonnes) ; suivez l'encadré en tête (`FORCER_REFS` ou `FORCER_COURTS`, puis relancez
-ce chunk).
+une photographie a changé de colonnes ; ou `millesime_kit` / `version_livraison` : le kit ATIH a changé, ou les
+références datent d'avant la doctrine kit) ; suivez l'encadré en tête (`FORCER_REFS` ou `FORCER_COURTS`, puis relancez
+ce chunk). *Si vous voyez* « référence importée ref_codes_kit absente » : importez d'abord le kit (03, chunk
+`importer_codes_kit`), puis relancez.
 
 # 5. Le catalogue des séjours longs (`catalogue`)
 

@@ -86,3 +86,12 @@ creer_projet_stub <- function(nom, racine, dossier = tempdir()){
   writeLines(STUB_REFERENTIELS, file.path(proj, "referentiels.R"))
   proj
 }
+
+# Garde du mode démo (chantier « doctrine kit courant », MODIFICATIONS_V8.md §27.8) : le mode démo est réservé aux environnements
+# de test. Un config_locale.R à la racine du dépôt signe un POSTE RÉEL (chemins de la plateforme, magasins partagés) : le mode
+# démo s'y refuse — il poserait des variables d'environnement et une surcharge de profil dans une session de travail réelle.
+refuser_poste_reel <- function(racine){
+  if(file.exists(file.path(racine, "config_locale.R")))
+    stop("poste réel détecté — le mode démo est réservé aux environnements de test ; supprimez config_locale.R si c'est vraiment voulu", call. = FALSE)
+  invisible(TRUE)
+}

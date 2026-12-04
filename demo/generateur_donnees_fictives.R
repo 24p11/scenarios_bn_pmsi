@@ -84,3 +84,43 @@ generer_donnees_fictives <- function(db_file, n_sejours = 4000L, annees = c(17L,
   invisible(list(db_file = db_file, n_sejours = N, annees = annees, graine = graine, pool_das = pool_das, pool_ghm = pool_ghm, pool_dp = pool_dp,
                  IDENT_B110 = IDENT_B110, IDENT_FUSION = IDENT_FUSION))
 }
+
+###############################################################################
+# generer_kit_fixture(chemin_csv, variante = c("reduit", "neutre")) — kit ATIH FIXTURE (chantier « doctrine kit courant »,
+# MODIFICATIONS_V8.md §27). Écrit un codes.csv au format de la livraison recode-icd (colonnes code_atih, code, libelle,
+# codable_mco, statut_mco, interdit_dp, interdit_dr, interdit_das, millesime_kit, version_livraison), à importer par
+# importer_codes_kit() : le vrai codes.csv n'est PAS versionné, la démo et les tests utilisent ce kit réduit aux codes de
+# la base fictive (aucun tirage aléatoire ici : la base fictive et ses identifiants ne dépendent pas du kit).
+#   - "neutre" : tous les codes de la base fictive sont codables, aucun interdit — la doctrine kit ne change RIEN (bras
+#     témoin : identité avec les chaînes d'origine, empreinte canonique) ;
+#   - "reduit" (défaut, démo) : reproduit sur les codes fictifs les collisions du kit 2025 — E6600 / E6601 / E6602 supprimés
+#     (cibles E669 restantes : E6603..E6609), E669 et I500 pères interdits, E6690..E6692 supprimés, M199 ABSENT du kit
+#     (supprimé sans trace, comme M1426), K802 interdit en DP seulement (codable, admis en DAS), D649 interdit en DAS
+#     seulement, H360 (astérisque du diabète) supprimé.
+# codes_plus : codes supplémentaires à déclarer codables (tests : tous les codes de la base fictive, fixtures comprises).
+# Retourne (invisible) le data.frame écrit.
+###############################################################################
+generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre"), codes_plus = character(0)){
+  variante <- match.arg(variante)
+  codes <- sort(unique(c(
+    "I10","I110","E1120","E1128","E102","E785","J449","N189","N185","F172","I48","G20","M199","R2630","F050","F102","N083","E1198","I509","I500","K802","J440","C189","Z511","D649",   # pools DAS / DP de la base fictive
+    "E669", paste0("E669", 0:9), paste0("E660", 0:9),                                                                                    # obésité : famille E669 et ses cibles E660x
+    paste0("E10", 2:9), paste0("E11", 2:9, "0"), paste0("E11", 2:9, "8"),                                                               # diabète : codes rétro-codés des néo-codes
+    "I119","I120","I129","I131","I132","I139","I150","I151","I152","I158","I159",                                                       # HTA « autres »
+    "H360","G632","I792","M142","I5000","M1990", as.character(codes_plus))))                                                                                       # astérisques du diabète (stubs), fils codables
+  k <- data.frame(code_atih = codes, code = ifelse(nchar(codes) > 3, paste0(substr(codes, 1, 3), ".", substring(codes, 4)), codes), libelle = paste("Libellé fictif", codes),
+                  codable_mco = TRUE, statut_mco = "codable", interdit_dp = FALSE, interdit_dr = FALSE, interdit_das = FALSE, stringsAsFactors = FALSE)
+  if(variante == "reduit"){
+    poser <- function(cd, statut, codable, idp, idas){ i <- k$code_atih %in% cd; k$statut_mco[i] <<- statut; k$codable_mco[i] <<- codable; k$interdit_dp[i] <<- idp; k$interdit_dr[i] <<- idp; k$interdit_das[i] <<- idas }
+    poser(c("E6600", "E6601", "E6602", "E6690", "E6691", "E6692", "H360"), "supprime", FALSE, TRUE, TRUE)
+    poser(c("E669", "I500"), "pere_interdit", FALSE, TRUE, TRUE)
+    poser("K802", "interdit_dp", TRUE, TRUE, FALSE)
+    poser("D649", "interdit_das", TRUE, FALSE, TRUE)
+    k <- k[k$code_atih != "M199", , drop = FALSE]
+  }
+  k$millesime_kit <- "2025"; k$version_livraison <- paste0("fixture-", variante)
+  for(cc in c("codable_mco", "interdit_dp", "interdit_dr", "interdit_das")) k[[cc]] <- ifelse(k[[cc]], "true", "false")   # booléens au format de la livraison
+  if(!dir.exists(dirname(chemin_csv))) dir.create(dirname(chemin_csv), recursive = TRUE)
+  utils::write.csv(k, chemin_csv, row.names = FALSE, fileEncoding = "UTF-8")
+  invisible(k)
+}

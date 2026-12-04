@@ -70,6 +70,8 @@ aucune nouvelle sélection ») ; pour produire du neuf, on ouvre une nouvelle ca
 # demo/resultats/projet_demo/ (stubs utils/referentiels), active la surcharge du profil « démo » (sorties
 # sous demo/resultats/) et pose SCENARIOS_PMSI_DEMO = 1 (le chunk `session` l'affiche). L'amont (catalogue)
 # doit avoir été produit par 01_preparation_donnees.Rmd en mode démo, ou par Rscript demo/lancer_demo.R.
+# GARDE : ce chunk REFUSE de s'exécuter si config_locale.R existe à la racine du dépôt — « poste réel détecté — le mode démo
+# est réservé aux environnements de test ; supprimez config_locale.R si c'est vraiment voulu ».
 source("demo/session_demo.R")
 ```
 
@@ -338,6 +340,9 @@ même campagne est réécrite à l'identique. Restart R avant sur la base réell
 #   top30_das_par_cmd_<C>.csv ; inscrit aussi le registre en fin de course quand REGISTRE_ACTIF est TRUE (le chunk suivant le confirme).
 # Ce que vous verrez : « corpus <C> : dossier créé », une ligne par lot relu, « livrable monofichier : N lignes (longs = …, courts = …) »,
 #   puis le rapport complet imprimé (critère : « TOTAL anomalies = 0 »). Durée : dizaines de minutes en production ; secondes en démo.
+#   Le rapport porte la section « 5c. Doctrine kit courant » (zéro code hors kit attendu : DP, DAS, tokens non-code). Des restes n'y
+#   apparaissent que s'ils sont PORTÉS PAR LA GRAINE d'un profil (jamais filtrée : identifiants intacts) : ils sont chiffrés par code
+#   et comptés au total. En démo, le kit fixture en laisse volontairement (TOTAL anomalies > 0, tous « portés par la graine »).
 etape_finalisation()         # fusionner = TRUE pour forcer un fichier unique au-delà de SEUIL_MONOFICHIER
 etat_pipeline()
 ```

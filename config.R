@@ -178,7 +178,19 @@ REFS_COURTS <- c("ref_pivots_courts", "ref_v_admin_courts", "ref_das_chronique",
 # écrit au méta du magasin 10_references (champ statut, par référence) ; il ne change pas le contenu des fichiers.
 # Exportables : ref_substitution_imprecis (Q88) et ref_paires_chroniques (Q93 actée : agrégat seuillé par SEUIL_REF_PAIRES, usage
 # aval déclaré — mesure de vraisemblance des paires).
-REFS_EXPORTABLES <- c("ref_substitution_imprecis", "ref_paires_chroniques")
+REFS_EXPORTABLES <- c("ref_substitution_imprecis", "ref_paires_chroniques", "ref_codes_kit")
+# Références IMPORTÉES (chantier « doctrine kit courant », journal §27) : un TROISIÈME type de référence, à côté des références
+# extraites de la base (NOMS_REFS) — fournies par un autre projet, déposées dans 10_references par un outil d'import (notebook 03),
+# avec leur propre méta de provenance (<nom>_meta.yaml). Jamais régénérées par etape_refs, jamais effacées par FORCER_REFS.
+# ref_codes_kit = la liste des codes du kit ATIH courant (livraison recode-icd, codes.csv) : données ATIH publiques -> exportable.
+# (La CCAM suivra le même schéma.) Le CSV source n'est PAS versionné ; SCENARIOS_PMSI_KIT_CSV (variable d'environnement) désigne
+# un CSV à importer automatiquement quand le kit est absent — réservé aux tests et à la démo (kit fixture du générateur).
+REFS_IMPORTEES <- c("ref_codes_kit")
+NOM_REF_KIT    <- "ref_codes_kit"
+# Motif d'un token de code CIM-10 au format PMSI (contrôle « aucun token non-code » du livrable, §27) : une lettre, deux chiffres,
+# puis chiffres / lettres / « + » (le kit 2025 porte 360 codes à extension « + », ex. B24+0). Plus strict que ^[A-Z][0-9A-Z]+$,
+# qui laisserait passer le token « NA » que ce contrôle doit précisément attraper (écart consigné, §27).
+MOTIF_CODE_DAS <- "^[A-Z][0-9]{2}[0-9A-Z+]*$"
 statut_ref  <- function(nom) ifelse(nom %in% REFS_EXPORTABLES, "exportable", "interne")
 statuts_refs <- function(noms) as.list(stats::setNames(statut_ref(noms), noms))   # liste nommée prête pour le méta yaml
 

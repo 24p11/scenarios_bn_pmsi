@@ -62,6 +62,15 @@ meme_modulo_schema <- function(ancien, nouveau){ n <- nouveau[, names(ancien), d
 # demo/generateur_donnees_fictives.R (source unique) : N = 4000 par millésime (17, 20, 26), graine 20260907,
 # fixtures B1-10 (IDENT_B110) et fusion E669 (IDENT_FUSION, GHM 88M991) sur le millésime 26.
 fx <- generer_donnees_fictives(db_file); IDENT_B110 <- fx$IDENT_B110; IDENT_FUSION <- fx$IDENT_FUSION
+# Kit ATIH FIXTURE (chantier « doctrine kit courant », §27) : kit NEUTRE pour toutes les sessions historiques (tous les codes de
+# la base fictive codables, aucun interdit : la doctrine kit ne change rien — identité avec les anciens scripts et empreinte
+# canonique des longs intactes) ; importé automatiquement par etape_refs (SCENARIOS_PMSI_KIT_CSV). Le kit RÉDUIT (collisions du
+# kit 2025) est exercé dans un projet dédié, en fin de suite.
+codes_base <- local({ cb <- DBI::dbConnect(RSQLite::SQLite(), db_file); on.exit(DBI::dbDisconnect(cb))
+  unique(unlist(lapply(grep("\\.diag$", DBI::dbListTables(cb), value = TRUE), function(t) DBI::dbGetQuery(cb, sprintf('SELECT DISTINCT diag FROM "%s"', t))$diag))) })
+KIT_NEUTRE <- file.path(tempdir(), "kit_neutre", "codes.csv"); KIT_REDUIT <- file.path(tempdir(), "kit_reduit", "codes.csv")
+generer_kit_fixture(KIT_NEUTRE, "neutre", codes_plus = codes_base); generer_kit_fixture(KIT_REDUIT, "reduit")
+Sys.setenv(SCENARIOS_PMSI_KIT_CSV = KIT_NEUTRE)
 sortie <- function(expr) utils::capture.output(expr, type = "output")
 
 # =============================================================== SESSION 1 ==
@@ -87,8 +96,8 @@ pd17 <- pRatihque::atihble(conn, "prep_data_17") |> dplyr::collect()
 ok("millésime 17 : mêmes colonnes, raac NA, une ligne par ident", identical(names(pd17), names(pd)) && all(is.na(pd17$raac)) && !any(duplicated(pd17$ident)))
 ok("magasin 00_partiels : 4 parquet + _meta.yaml (clés bloquantes)",
    setequal(list.files(DIR_PARTIELS), c("catalogue_partiel_CHRU_17.parquet", "catalogue_partiel_CHRU_26.parquet", "catalogue_partiel_CH_17.parquet", "catalogue_partiel_CH_26.parquet", "_meta.yaml")) && yaml::read_yaml(FICHIER_PARTIELS_META())$magasin == "partiels")
-ok("arborescence par étapes : 10_references (9 ref_* + _meta.yaml), 30_courts (le tirable ref_pivots_courts + _meta.yaml), 20_catalogue (monofichier + méta + rapport), 90_diagnostics (apports, recouvrement, mémoire par profil)",
-   setequal(list.files(DIR_REFERENCES), c(nom_ref(setdiff(NOMS_REFS, "ref_pivots_courts")), "_meta.yaml")) && setequal(list.files(DIR_COURTS), c("ref_pivots_courts.parquet", "_meta.yaml")) && all(grepl("^ref_", nom_ref(NOMS_REFS))) && yaml::read_yaml(FICHIER_REFERENCES_META())$magasin == "references" &&
+ok("arborescence par étapes : 10_references (9 ref_* + _meta.yaml + la référence importée ref_codes_kit et son méta), 30_courts (le tirable ref_pivots_courts + _meta.yaml), 20_catalogue (monofichier + méta + rapport), 90_diagnostics (apports, recouvrement, mémoire par profil)",
+   setequal(list.files(DIR_REFERENCES), c(nom_ref(setdiff(NOMS_REFS, "ref_pivots_courts")), "_meta.yaml", nom_ref(NOM_REF_KIT), NOM_REF_KIT %+% "_meta.yaml")) && setequal(list.files(DIR_COURTS), c("ref_pivots_courts.parquet", "_meta.yaml")) && all(grepl("^ref_", nom_ref(NOMS_REFS))) && yaml::read_yaml(FICHIER_REFERENCES_META())$magasin == "references" &&
      all(c("catalogue_longs_seuil.parquet", "catalogue_longs_seuil_meta.yaml", "rapport_extraction.txt") %in% list.files(DIR_CATALOGUE_M)) &&
      all(c("diagnostic_apports.csv", "recouvrement.csv", "diagnostic_memoire_diagnostic.csv") %in% list.files(DIR_DIAGNOSTICS)) &&
      basename(sub("/$", "", DIR_PARTIELS)) == "00_partiels" && basename(sub("/$", "", DIR_REFERENCES)) == "10_references" && basename(sub("/$", "", DIR_CATALOGUE_M)) == "20_catalogue" && basename(sub("/$", "", DIR_COURTS)) == "30_courts")
@@ -375,9 +384,12 @@ ok("contrôles §8.2 à zéro sur les deux branches", { cc <- ETAPES_ENV$rapport
    cc$doublons_categorie == 0 && cc$diabete_hors_flag == 0 && cc$i10_avec_hta_autres == 0 && cc$poids_sous_seuil == 0 &&
      cl$doublons_categorie == 0 && cl$diabete_hors_flag == 0 && cl$i10_avec_hta_autres == 0 && cl$poids_sous_seuil == 0 })
 ok("longs : graine conservée (hors doublon de catégorie interne), HTA et diabète cohérents",
-   all(mapply(function(g, d) all(g %in% d) || (any(duplicated(substr(g, 1, 3))) && g[1] %in% d), split_das(sc_longs$graine), split_das(sc_longs$diagnostic_associes))) &&
+   all(mapply(function(g, d){ g <- setdiff(g, "NA"); all(g %in% d) || (any(duplicated(substr(g, 1, 3))) && g[1] %in% d) }, split_das(sc_longs$graine), split_das(sc_longs$diagnostic_associes))) &&   # §27 : la graine vide (« NA ») n'est plus recopiée dans les DAS
      all(mapply(function(h, d) h == "N" || "I10" %in% d || any(d %in% hta_autres), sc_longs$hta, split_das(sc_longs$diagnostic_associes))) &&
      all(mapply(function(f, d) f == "N" || any(substr(d,1,3) %in% c("E10","E11")), sc_longs$diabete_scenario, split_das(sc_longs$diagnostic_associes))))
+ok("doctrine kit §5 : plus aucun token « NA » dans diagnostic_associes (les deux branches) alors que des profils à graine vide (graine == « NA », inchangée) sont tirés ; chaque token épouse le motif des codes",
+   any(sc_longs$graine == "NA") && !any(unlist(split_das(sc_longs$diagnostic_associes)) %in% c("NA", "")) && !any(unlist(split_das(sc_courts$diagnostic_associes)) %in% c("NA", "")) &&
+     all(grepl(MOTIF_CODE_DAS, unlist(split_das(c(sc_longs$diagnostic_associes, sc_courts$diagnostic_associes))))) && !grepl(MOTIF_CODE_DAS, "NA") && grepl(MOTIF_CODE_DAS, "B24+0"))
 rev <- readr::read_csv2(FICHIER_REVUE(), show_col_types = FALSE)
 ok("courts : id_profil (k + 15 hex, recette id_courts_v1), id_scenario = id_profil-variante unique, hash_das ; recalculables ; variantes numérotées par pivot ; DPEC/TPEC/population/campagne/repli_admin portés",
    all(c("id_profil", "id_scenario", "hash_das") %in% names(sc_courts)) && all(grepl("^k[0-9a-f]{15}$", sc_courts$id_profil)) && identical(sc_courts$id_profil, id_profil_courts_de(sc_courts)) &&
@@ -749,6 +761,14 @@ digest_branche <- function(d){ d <- as.data.frame(d); d <- d[, sort(names(d)), d
 dig_longs_c2 <- digest_branche(finaux2); cat("   empreinte canonique de la branche longs C2 :", dig_longs_c2, "(", nrow(finaux2), "lignes,", ncol(finaux2), "colonnes )\n")
 ok("identité de la branche LONGS avant / après le chantier « type_unite côté courts » : empreinte canonique de la branche longs de C2 == valeur figée AVANT le chantier (a54029641743361a, identique avec et sans arrow)",
    identical(dig_longs_c2, "a54029641743361a") && nrow(finaux2) == 54 && ncol(finaux2) == 36)
+# Garde de la doctrine kit (§27) : le kit ne touche NI les graines NI le catalogue NI les pivots courts — empreintes du catalogue, des
+# id_profil, du tirable courts et des identifiants courts == valeurs figées sur le commit b56a7cc, AVANT le chantier (même fonction d'empreinte).
+EMPREINTES_AVANT_KIT <- c(catalogue = "a396c5fb7de23ada", id_profil = "18d3332291bb9cac", pivots = "51e8e8ba359cd8e0", id_courts = "18386489d3546c0a")
+empreintes_ids <- function(cat_, piv_) c(catalogue = digest_branche(cat_), id_profil = substr(sha256_vec(paste(sort(cat_$id_profil, method = "radix"), collapse = "\n")), 1, 16),
+                                         pivots = digest_branche(piv_), id_courts = substr(sha256_vec(paste(sort(id_profil_courts_de(piv_), method = "radix"), collapse = "\n")), 1, 16))
+cat_n <- lire_catalogue(DIR_CATALOGUE()); piv_n <- arrow::read_parquet(FICHIER_PIVOTS_COURTS())
+ok("doctrine kit, garde (kit neutre) : catalogue (1047 profils), id_profil, tirable courts (165 pivots) et identifiants courts == empreintes figées AVANT le chantier ; l'empreinte canonique des longs (a54029641743361a) est donc inchangée sous kit neutre",
+   identical(empreintes_ids(cat_n, piv_n), EMPREINTES_AVANT_KIT) && nrow(cat_n) == 1047 && nrow(piv_n) == 165 && sum(cat_n$diagnostic_associes == "NA") == 17)
 ok("C2 : registre_C2 (deux branches) écrit automatiquement en fin de finalisation ; 3 campagnes (C1, C1b, C2) ; scénarios C2 == corpus C2 (longs ET courts) ; agrégats par branche",
    reg2$nb_campagnes == 3 && setequal(reg2$lignes$id_scenario[reg2$lignes$campagne == "C2"], unique(liv2$id_scenario)) && setequal(reg2$lignes$id_scenario[reg2$lignes$campagne == "C2" & reg2$lignes$branche == "long"], unique(finaux2$id_scenario)) &&
      reg2$par_campagne$nb_courts[reg2$par_campagne$campagne == "C2"] == dplyr::n_distinct(sc_c2$id_scenario) && reg2$par_campagne$nb_courts[reg2$par_campagne$campagne == "C1b"] == 0 && nrow(reg2$par_branche) == 2 &&
@@ -878,6 +898,24 @@ ok("réorganisation : garde-fou magasin différent déjà présent -> stop", { m
 ok("après réorganisation : etat_pipeline FAIT pour refs, partiels, catalogue (partitionné), tirable courts ; courts de la campagne C3 À FAIRE ; aucune garde en écart ; mention [partagé]",
    { e <- etat_pipeline(); all(e$statut[e$etape %in% c("etape_refs", "etape_partiels_longs", "etape_catalogue", "etape_repartitionner_catalogue", "tirable_courts")] == "FAIT") && e$statut[e$etape == "etape_tirage_courts"] == "À FAIRE" &&
      !any(grepl("GARDE EN ÉCART", e$preuve)) && all(e$partage[e$etape %in% c("etape_refs", "etape_catalogue", "tirable_courts")] == "[partagé]") && e$partage[e$etape == "etape_tirage_courts"] == "[profil]" && grepl("corpus courts historique présent", e$preuve[e$etape == "tirable_courts"]) == FALSE })
+# ---- Doctrine kit (§27) sur un magasin de références ANTÉRIEUR au kit (réorganisé) : kit absent -> arrêt actionnable ; kit importé ->
+# références en écart (clés millesime_kit / version_livraison) -> FORCER_REFS ; l'adoption exige les deux (re-habillage sur la photographie courante)
+ok("kit absent (magasin réorganisé) : etat_pipeline l'annonce ; adoption, sélection et références gardées s'arrêtent sur le message actionnable « importer d'abord : 03, chunk importer_codes_kit »",
+   { e <- etat_pipeline(); errs <- lapply(list(function() etape_adopter_campagne("C0", source_longs = file.path(old, "exports", "scenarios_longs_tirage_v8_20260101")), function() etape_selection_longs(), function() garder_magasin("references", FICHIER_REFERENCES_META(), "test")),
+                                         function(f) tryCatch({ invisible(sortie(f())); NULL }, error = function(e) conditionMessage(e)))
+     !kit_present() && grepl("KIT ABSENT", e$preuve[e$etape == "etape_refs"]) && all(vapply(errs, function(m) !is.null(m) && grepl("ref_codes_kit absente", m) && grepl("03_outils_maintenance.Rmd, chunk importer_codes_kit", m), logical(1))) && !file.exists(FICHIER_LIVRABLE("C0")) })
+o_imp <- sortie(mk <- importer_codes_kit(KIT_NEUTRE))
+ok("importer_codes_kit : ref_codes_kit.parquet + ref_codes_kit_meta.yaml (provenance : millésime, livraison, date d'import, chemin source ; type importée, statut exportable) ; références antérieures au kit -> magasin EN ÉCART signalé à l'import, au tableau de bord et à l'adoption (FORCER_REFS)",
+   { pk <- yaml::read_yaml(FICHIER_KIT_META()); kk <- arrow::read_parquet(FICHIER_KIT()); e <- etat_pipeline()
+     err <- tryCatch({ invisible(sortie(etape_adopter_campagne("C0", source_longs = file.path(old, "exports", "scenarios_longs_tirage_v8_20260101")))); NULL }, error = function(e) conditionMessage(e))
+     kit_present() && pk$millesime_kit == "2025" && pk$version_livraison == "fixture-neutre" && pk$type == "importee" && pk$statut == "exportable" && pk$date_import == as.character(Sys.Date()) && basename(pk$chemin_source) == "codes.csv" && pk$n_codes == nrow(kk) &&
+       identical(names(kk), COLONNES_KIT) && is.logical(kk$codable_mco) && statut_ref("ref_codes_kit") == "exportable" && !"ref_codes_kit" %in% NOMS_REFS && any(grepl("magasin 10_references EN ÉCART", o_imp)) && any(grepl("FORCER_REFS <- TRUE", o_imp)) &&
+       grepl("GARDE EN ÉCART : millesime_kit, version_livraison", e$preuve[e$etape == "etape_refs"]) && grepl("kit ATIH millésime 2025, livraison fixture-neutre", e$preuve[e$etape == "etape_refs"]) &&
+       !is.null(err) && grepl("millesime_kit : magasin =  ; courant = 2025", err) && grepl("FORCER_REFS", err) && grepl("antérieures à la doctrine kit", err) && !file.exists(FICHIER_LIVRABLE("C0")) })
+# La suite se déroule « sans re-extraction » : les références réorganisées sont celles du projet principal, CONSTRUITES sous ce même
+# kit neutre — le test déclare donc les clés du kit à leur méta (ce que FORCER_REFS ferait en les régénérant).
+{ m_r <- yaml::read_yaml(FICHIER_REFERENCES_META()); m_r$millesime_kit <- "2025"; m_r$version_livraison <- "fixture-neutre"; yaml::write_yaml(m_r, FICHIER_REFERENCES_META()) }
+ok("références déclarées sous le kit courant : plus aucune garde en écart", { e <- etat_pipeline(); !any(grepl("GARDE EN ÉCART", e$preuve)) })
 # ---- ADOPTION (chantier « courts en campagnes » §4) : longs + courts historiques (sorties réelles des anciens scripts), SANS re-tirage
 cat("\n# adoption d'une campagne historique : longs datés + corpus courts historique, registre deux branches, livrable adopté\n")
 ok("adoption : plusieurs corpus longs datés dans _a_reorganiser/exports -> stop « jamais de choix silencieux » (rien écrit)",
@@ -886,9 +924,10 @@ src_dir <- file.path(old, "exports", "scenarios_longs_tirage_v8_20260101")
 log_ad <- sortie(etape_adopter_campagne("C0", source_longs = src_dir))
 liv0 <- lire_corpus_final("C0"); ml0 <- yaml::read_yaml(FICHIER_LIVRABLE_META("C0")); reg0 <- lire_registre(DIR_REGISTRE())
 c0 <- reg0$lignes[reg0$lignes$campagne == "C0", ]; hist_c <- arrow::read_parquet(FICHIER_COURTS_HISTORIQUE())
-ok("adoption C0 (forme dossier <population>/) : livrable scenarios_C0 (longs + courts historiques, branche en tête, méta origine = adoption, sources et dates), registre_C0 deux branches, vérification livrable == registre, annexe rapport renommée",
+# §27.1 (adoption réparée) : les longs sont RE-HABILLÉS — une ligne par scénario (le corpus des anciens scripts porte plusieurs tenues par scénario, dont des lignes à NA)
+ok("adoption C0 (forme dossier <population>/) : livrable scenarios_C0 (longs RE-HABILLÉS : une ligne par scénario du registre + courts historiques, branche en tête, méta origine = adoption, sources et dates), registre_C0 deux branches, vérification livrable == registre, annexe rapport renommée",
    file.exists(FICHIER_LIVRABLE("C0")) && ml0$origine == "adoption" && ml0$sources$longs == src_dir && ml0$sources$courts == FICHIER_COURTS_HISTORIQUE() && ml0$sources$courts_date_origine == "20260918" && !is.null(ml0$sources$longs_date) &&
-     setequal(unique(liv0$branche), c("long", "court")) && sum(liv0$branche == "court") == nrow(hist_c) && sum(liv0$branche == "long") == nrow(la_anc) && setequal(unique(liv0$population[liv0$branche == "long"]), unique(la_anc$.pop)) &&
+     setequal(unique(liv0$branche), c("long", "court")) && sum(liv0$branche == "court") == nrow(hist_c) && sum(liv0$branche == "long") == sum(c0$branche == "long") && sum(liv0$branche == "long") < nrow(la_anc) && setequal(unique(liv0$population[liv0$branche == "long"]), unique(la_anc$.pop)) &&
      reg0$nb_campagnes == 4 && nrow(c0) == dplyr::n_distinct(liv0$id_scenario) && sum(c0$branche == "court") == dplyr::n_distinct(id_scenario_de(id_profil_courts_de(hist_c), hist_c$variante)) && all(grepl("^k", c0$id_profil[c0$branche == "court"])) &&
      isTRUE(ml0$verification_registre$ok) && any(grepl("vérifications livrable / registre : long : .* \\(égaux\\) ; court : .* \\(égaux\\)", log_ad)) && ml0$volumes$court$scenarios == sum(c0$branche == "court") &&
      file.exists(FICHIER_RAPPORT("C0")) && readLines(FICHIER_RAPPORT("C0"))[1] == "rapport ancien" && all(!is.na(liv0$DPEC)) && all(!is.na(c0$DPEC)) && all(liv0$campagne == "C0") &&
@@ -940,6 +979,90 @@ ok("après l'oubli, C4 re-tire les identifiants libérés : profils longs que se
      cat("   profils libérés par l'oubli :", length(seuls_c3), "; re-sélectionnés en C4 :", nrow(v4), "; pivots courts libérés re-tirés :", dplyr::n_distinct(p4$id_profil), "\n")
      length(seuls_c3) > 0 && nrow(v4) > 0 && all(v4$origine_profil == "vierge") && all(v4$variante_debut == 1L) && (nrow(p4) == 0 || all(tapply(p4$variante, p4$id_profil, min) == 1L)) &&
        !"C3" %in% lire_registre(DIR_REGISTRE())$lignes$campagne })
+
+# ---- ADOPTION RÉPARÉE (§27.1) : ancien corpus longs aux défauts de l'audit (tenues multiples sans suffixe, durée + modes NA, durées < 3,
+# token « NA » collé dans les DAS) -> RE-HABILLAGE : une ligne par scénario, zéro NA, durées du périmètre ; identifiants et registre intacts
+cat("\n# adoption réparée : ancien corpus longs à tenues multiples + NA + durées courtes -> re-habillage, identifiants et registre bit-identiques\n")
+vieux <- la_anc[, setdiff(names(la_anc), ".pop")]
+vieux$diagnostic_associes <- ifelse(vieux$graine == "NA", paste("NA", vieux$diagnostic_associes), vieux$diagnostic_associes)   # le token « NA » de l'ancien assemblage
+vieux <- dplyr::bind_rows(vieux, vieux, vieux)                                                                               # 3 tenues par scénario, SANS suffixe (ancienne convention)
+n1 <- nrow(vieux) / 3L; n_scen_v <- dplyr::n_distinct(preparer_longs_adoptes(vieux, "C0r", charger_typo())$df$id_scenario); vieux$duree[seq_len(n1)] <- NA; for(cc in COLS_ADMIN) vieux[[cc]][seq_len(n1)] <- NA                # 1re tenue : durée + modes NA
+vieux$duree[n1 + seq_len(n1)] <- rep(c(1L, 2L), length.out = n1)                                                             # 2e tenue : durées < 3 (hors périmètre des longs)
+f_vieux <- file.path(tempdir(), "corpus_vieux", "scenarios_longs_tirage_v8_20260919.parquet"); dir.create(dirname(f_vieux), showWarnings = FALSE); arrow::write_parquet(vieux, f_vieux)
+att <- preparer_longs_adoptes(vieux, "C0r", charger_typo())   # référence PURE : identifiants, hash et registre tels que l'ancien corpus les porte
+log_r <- sortie(etape_adopter_campagne("C0r", source_longs = f_vieux)); livr <- lire_corpus_final("C0r"); lr_l <- livr[livr$branche == "long", ]; mlr <- yaml::read_yaml(FICHIER_LIVRABLE_META("C0r"))
+regr <- lire_registre(DIR_REGISTRE())$lignes; regr <- regr[regr$campagne == "C0r" & regr$branche == "long", ]; rap_ad <- readLines(FICHIER_RAPPORT_ADOPTION("C0r"))
+ok("adoption réparée : le corpus source porte bien les défauts de l'audit (3 tenues par scénario sans suffixe, lignes à durée + modes NA, durées < 3, tokens « NA ») et le rapport les chiffre « avant »",
+   { av <- controle_habillage(att$df, c(COLS_ADMIN, "duree"), DUREE_LONGS)
+     nrow(vieux) >= 3L * n_scen_v && sum(is.na(vieux$duree)) >= n1 && sum(vieux$duree %in% 1:2) >= n1 && any(grepl("(^| )NA( |$)", vieux$diagnostic_associes)) && av$na_habillage >= n1 && av$duree_hors_perimetre >= n1 &&
+       mlr$habillage_longs$avant$lignes == nrow(vieux) && mlr$habillage_longs$avant$scenarios == n_scen_v && mlr$habillage_longs$avant$tenues_par_scenario >= 3 && mlr$habillage_longs$avant$na_habillage == av$na_habillage && mlr$habillage_longs$avant$duree_hors_perimetre == av$duree_hors_perimetre &&
+       any(grepl(sprintf("^avant  : %d lignes ; %d scénarios", nrow(vieux), n_scen_v), rap_ad)) })
+ok("adoption réparée : UNE ligne par scénario (N = NB_VARIANTES_ADMIN_LONGS = 1), ZÉRO NA d'habillage, durées dans DUREE_LONGS, repli_admin distribué au rapport et au méta, DPEC / TPEC renseignés, TOTAL anomalies (habillage) = 0",
+   nrow(lr_l) == dplyr::n_distinct(lr_l$id_scenario) && nrow(lr_l) == n_scen_v && nrow(regr) == n_scen_v && !anyNA(lr_l[, c(COLS_ADMIN, "duree")]) && all(as.numeric(lr_l$duree) %in% DUREE_LONGS) && all(!is.na(lr_l$repli_admin)) && all(!is.na(lr_l$DPEC)) && all(!is.na(lr_l$TPEC)) &&
+     isTRUE(mlr$habillage_longs$rehabillage) && mlr$habillage_longs$na_habillage == 0 && mlr$habillage_longs$duree_hors_perimetre == 0 && mlr$habillage_longs$lignes_hors_multiplication == 0 && mlr$habillage_longs$lignes == n_scen_v &&
+     sum(unlist(mlr$habillage_longs$repli_admin)) == n_scen_v && any(grepl("^repli_admin \\(0 = strate fine", rap_ad)) && any(grepl("TOTAL anomalies \\(habillage des longs\\) = 0", rap_ad)) && any(grepl("longs RE-HABILLÉS : avant = ", log_r)))
+ok("adoption réparée : identifiants et registre BIT-IDENTIQUES à ceux de l'ancien corpus (id_profil, id_scenario, hash_das, graine, variante ; registre == recette pure) ; DAS inchangés au token « NA » près (retiré, compté) ; mêmes identifiants que l'adoption C0",
+   { o <- order(lr_l$id_scenario); a <- att$df[!duplicated(att$df$id_scenario), ]; a <- a[order(a$id_scenario), ]; l <- lr_l[o, ]
+     identical(l$id_scenario, a$id_scenario) && identical(l$id_profil, a$id_profil) && identical(l$hash_das, a$hash_das) && identical(l$graine, a$graine) && identical(as.integer(l$variante), as.integer(a$variante)) &&
+       identical(l$diagnostic_associes, nettoyer_das_colle(a$diagnostic_associes)) && !any(unlist(split_das(l$diagnostic_associes)) %in% c("NA", "")) && mlr$tokens_na_retires$long == sum(a$graine == "NA") && mlr$tokens_na_retires$long > 0 &&
+       meme_contenu(regr[, setdiff(names(regr), "date")], att$registre[, setdiff(names(regr), "date")]) && setequal(l$id_scenario, liv0$id_scenario[liv0$branche == "long"]) && isTRUE(mlr$verification_registre$ok) })
+ok("adoption réparée : contrôles « zéro code hors kit » INFORMATIFS (rapport section D et méta doctrine_kit, non comptés au total) ; courts historiques adoptés tels quels ; déterministe (relance == même livrable)",
+   { o2 <- sortie(etape_adopter_campagne("C0r", source_longs = f_vieux)); isTRUE(mlr$doctrine_kit$informatif) && mlr$doctrine_kit$version_livraison == "fixture-neutre" && mlr$doctrine_kit$long$das_hors_kit == 0 && mlr$doctrine_kit$long$tokens_non_code == 0 &&
+       any(grepl("== D\\. Doctrine kit courant — INFORMATIF", rap_ad)) && any(grepl("doctrine kit \\(informatif, non compté\\) = 0", rap_ad)) && sum(livr$branche == "court") == nrow(hist_c) && meme_contenu(lire_corpus_final("C0r"), livr) })
+
+# ---- DOCTRINE KIT COURANT (§27) : projet ISOLÉ sous le kit RÉDUIT (collisions du kit 2025 sur les codes fictifs : E6600-2 supprimés,
+# I500 / E669 pères interdits, M199 absent, K802 interdit en DP seulement, D649 interdit en DAS seulement). Même déroulé que le projet
+# principal : extraction sous le profil diagnostic, puis campagne K1 sous le profil production sur les mêmes magasins.
+cat("\n# doctrine kit courant : projet isolé sous le kit RÉDUIT — références filtrées, cibles E669, DP interdits, contrôles du livrable, identifiants intacts\n")
+proj_kit <- creer_projet("projet_v8_kit"); Sys.unsetenv("SCENARIOS_PMSI_ETAPES_SEULEMENT")
+Sys.setenv(SCENARIOS_PMSI_PATH = proj_kit, SCENARIOS_PMSI_PROFIL = "diagnostic", SCENARIOS_PMSI_KIT_CSV = KIT_REDUIT); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)"); options(pmsi_mock_interdit = FALSE)
+log_kx <- sortie(lancer("extraction.R")); invisible(sortie(etape_repartitionner_catalogue())); fermer(); rm(conn); options(pmsi_mock_interdit = TRUE)
+ikr <- charger_kit("test"); mrk <- yaml::read_yaml(FICHIER_REFERENCES_META()); lire_r <- function(n) arrow::read_parquet(FICHIER_REF(n))
+das_refs <- list(aigu = lire_r("ref_das_aigu")$das, chro = lire_r("ref_das_chronique")$das, paires = c(lire_r("ref_paires_chroniques")$das_a, lire_r("ref_paires_chroniques")$das_b))
+HORS_DAS <- c("E6600", "E6601", "E6602", "E669", "E6690", "E6691", "E6692", "I500", "M199", "D649", "H360"); DP_INTERDITS <- c("E6600", "I500", "K802")
+ok("kit réduit : importé automatiquement par etape_refs (SCENARIOS_PMSI_KIT_CSV), annoncé en bannière ; millesime_kit + version_livraison au méta du magasin des références ; référence importée exportable ; cibles E669 du kit consignées",
+   yaml::read_yaml(FICHIER_KIT_META())$version_livraison == "fixture-reduit" && mrk$millesime_kit == "2025" && mrk$version_livraison == "fixture-reduit" && mrk$references_importees$ref_codes_kit == "exportable" &&
+     identical(unlist(mrk$doctrine_kit$cibles_e660), paste0("E660", 3:9)) && any(grepl("kit absent : import automatique", log_kx)) && any(grepl("doctrine kit courant : kit ATIH millésime 2025, livraison fixture-reduit", log_kx)))
+ok("filtre des références pourvoyeuses (aigu, chronique, paires) : plus aucun code absent du kit, non codable ou interdit en DAS ; néo-codes diabète exemptés ; K802 (interdit en DP seulement) conservé en DAS ; exclusions imprimées par référence (« N codes exclus par la doctrine kit : … ») et consignées au méta",
+   all(das_admis_kit(das_refs$aigu, ikr)) && all(das_admis_kit(das_refs$chro, ikr, exempts = neo_codes_diabete)) && any(das_refs$chro %in% neo_codes_diabete) && all(das_admis_kit(das_refs$paires, ikr, exempts = neo_codes_diabete)) && !any(unlist(das_refs) %in% HORS_DAS) && "K802" %in% das_refs$aigu &&
+     any(grepl("^  ref_das_aigu : [0-9]+ codes exclus par la doctrine kit", log_kx)) && any(grepl("^  ref_das_chronique : [0-9]+ codes exclus par la doctrine kit", log_kx)) && any(grepl("^  ref_comp_diabete : ", log_kx)) && any(grepl("^  ref_paires_chroniques : ", log_kx)) &&
+     any(grepl("M199 \\([0-9]+, absent du kit\\)", log_kx)) && any(grepl("I500 \\([0-9]+, non codable\\)", log_kx)) && any(grepl("D649 \\([0-9]+, interdit en DAS\\)", log_kx)) &&
+     mrk$doctrine_kit$filtre$ref_das_aigu$codes_exclus > 0 && all(c("M199", "I500") %in% names(mrk$doctrine_kit$filtre$ref_das_chronique$premiers)) && setequal(names(mrk$doctrine_kit$filtre), c("ref_das_chronique", "ref_das_aigu", "ref_comp_diabete", "ref_paires_chroniques")))
+ok("E669 -> E660x : cibles dérivées du kit — E6600 / E6601 / E6602 (supprimés) ne sont JAMAIS une cible : les E660x des colonnes pourvoyeuses sont tous parmi E6603..E6609, aucun ^E669 résiduel ; les colonnes de strate (diag2) ne sont pas filtrées : E6600 y demeure",
+   { e <- grep("^E66[09]", unlist(das_refs), value = TRUE); cat("   E660x pourvus par les références sous kit réduit :", paste(names(table(e)), table(e), sep = " = ", collapse = " ; "), "\n")
+     length(e) > 0 && all(e %in% paste0("E660", 3:9)) && "E6600" %in% lire_r("ref_das_aigu")$diag2 && "E6600" %in% lire_r("ref_v_admin_longs")$diag2 })
+cat_k <- lire_catalogue(DIR_CATALOGUE()); piv_k <- arrow::read_parquet(FICHIER_PIVOTS_COURTS())
+ok("garde : sous kit RÉDUIT aussi, catalogue, id_profil, tirable courts et identifiants courts == empreintes figées AVANT le chantier (graines et catalogue jamais filtrés : les codes hors kit et les DP interdits y demeurent)",
+   identical(empreintes_ids(cat_k, piv_k), EMPREINTES_AVANT_KIT) && all(DP_INTERDITS %in% cat_k$diag2) && all(DP_INTERDITS %in% piv_k$diag2) && any(grepl("(^| )M199( |$)", cat_k$diagnostic_associes)) && identical(cat_k$id_profil, id_profil_de(cat_k)))
+Sys.setenv(SCENARIOS_PMSI_PROFIL = "production"); surcharger(SURCHARGE_PROD_ISOLE, "PATH_RESULTS <- '" %+% file.path(proj_kit, "results") %+% "/'", "CAMPAGNE <- 'K1'", "REGISTRE_ACTIF <- TRUE")
+log_kt <- sortie(lancer("tirage.R"))
+msel <- yaml::read_yaml(FICHIER_SELECTION_META()); sel_k <- purrr::list_rbind(purrr::compact(lapply(names(POPULATIONS), function(pp) lire_catalogue(DIR_SELECTION(pp)))))
+ok("sélection des longs : les profils dont le DP est non codable (I500, E6600) ou interdit en DP (K802) sont exclus AVANT les quotas, comptés et imprimés (« N profils exclus, M scénarios potentiels : doctrine kit, DP interdit »), codes au méta de sélection ; catalogue intact",
+   { n_ex <- sum(cat_k$diag2 %in% DP_INTERDITS); dk <- msel$doctrine_kit
+     setequal(unlist(dk$dp_exclus), DP_INTERDITS) && dk$profils_exclus_dp_interdit == n_ex && n_ex > 0 && dk$scenarios_potentiels > 0 && dk$version_livraison == "fixture-reduit" && !any(sel_k$diag2 %in% DP_INTERDITS) && nrow(sel_k) > 0 &&
+       any(grepl(sprintf("^%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit", n_ex, dk$scenarios_potentiels), log_kt)) && sum(vapply(msel$par_population, function(m) as.integer(m$nb_dp), integer(1))) == sum(vapply(dk$par_population, function(m) 0L, integer(1))) + nrow(dplyr::distinct(dplyr::mutate(cat_k[!cat_k$diag2 %in% DP_INTERDITS, ], population = population_de(cage, POPULATIONS)), population, diag2)) })
+mck <- yaml::read_yaml(FICHIER_COURTS_CAMPAGNE_META()); livk <- lire_corpus_final("K1"); mlk <- yaml::read_yaml(FICHIER_LIVRABLE_META()); rapk <- readLines(FICHIER_RAPPORT()); lk <- livk[livk$branche == "long", ]; ck_ <- livk[livk$branche == "court", ]
+ok("courts : un pivot dont le DP est interdit n'est pas tiré (compté, imprimé, codes au méta) ; le tirable reste intact",
+   mck$doctrine_kit$pivots_exclus_dp_interdit == sum(piv_k$diag2 %in% DP_INTERDITS) && mck$doctrine_kit$pivots_exclus_dp_interdit > 0 && mck$doctrine_kit$scenarios_potentiels > 0 && setequal(unlist(mck$doctrine_kit$dp_exclus), DP_INTERDITS) &&
+     !any(ck_$diag2 %in% DP_INTERDITS) && nrow(ck_) > 0 && mck$n_pivots_tirable == nrow(piv_k) && any(grepl(sprintf("^%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit \\(", mck$doctrine_kit$pivots_exclus_dp_interdit, mck$doctrine_kit$scenarios_potentiels), log_kt)))
+ok("livrable sous kit réduit : (a) aucun DP hors kit ni interdit ; (c) aucun token non-code (plus de « NA ») ; courts : ZÉRO DAS hors kit ; longs : les SEULS DAS hors kit sont PORTÉS PAR LA GRAINE du profil (jamais filtrée — décision du 2026-12-03 : comptés, pas corrigés), chiffrés par code au rapport (5c) et au méta, comptés au TOTAL anomalies",
+   { tok_l <- split_das(lk$diagnostic_associes); gr_l <- split_das(lk$graine); n_hk <- sum(!das_admis_kit(unlist(tok_l), ikr)); dk <- mlk$doctrine_kit
+     cat("   restes hors kit portés par la graine (longs) :", n_hk, "tokens —", paste(names(table(unlist(tok_l)[!das_admis_kit(unlist(tok_l), ikr)])), table(unlist(tok_l)[!das_admis_kit(unlist(tok_l), ikr)]), sep = " = ", collapse = " ; "), "\n")
+     all(dp_admis_kit(livk$diag2, ikr)) && all(grepl(MOTIF_CODE_DAS, unlist(split_das(livk$diagnostic_associes)))) && all(das_admis_kit(unlist(split_das(ck_$diagnostic_associes)), ikr)) &&
+       all(mapply(function(d, g) all(d[!das_admis_kit(d, ikr)] %in% g), tok_l, gr_l)) && n_hk > 0 && dk$long$das_hors_kit == n_hk && dk$long$das_hors_kit_graine == n_hk && dk$long$dp_hors_kit == 0 && dk$long$tokens_non_code == 0 &&
+       dk$court$das_hors_kit == 0 && dk$court$dp_hors_kit == 0 && dk$court$tokens_non_code == 0 && dk$version_livraison == "fixture-reduit" && sum(vapply(dk$long$par_code, function(x) as.integer(x$n), integer(1))) == n_hk &&
+       any(grepl("== 5c\\. Doctrine kit courant : zéro code hors kit attendu \\(ref_codes_kit : millésime 2025, livraison fixture-reduit\\)", rapk)) && any(grepl("-- restes par code", rapk)) &&
+       any(grepl(sprintf("^doctrine kit : anomalies = %d \\(dont portées par la graine des profils longs = %d\\)$", n_hk, n_hk), rapk)) && any(grepl(sprintf("^TOTAL anomalies = %d$", n_hk), rapk)) })
+ok("changement de kit : un autre kit importé -> magasin des références EN ÉCART (version_livraison) : gardes des étapes et etape_refs s'arrêtent (FORCER_REFS), tableau de bord en écart ; le kit d'origine réimporté lève la garde ; kit ABSENT -> etape_refs s'arrête sur le message actionnable (sans SCENARIOS_PMSI_KIT_CSV)",
+   { e_ <- function(f) tryCatch({ invisible(sortie(f())); "" }, error = function(e) conditionMessage(e))
+     o <- sortie(importer_codes_kit(KIT_NEUTRE)); err1 <- e_(function() garder_magasin("references", FICHIER_REFERENCES_META(), "test")); err2 <- e_(function() etape_refs()); err3 <- e_(function() etape_tirage_courts()); e1 <- etat_pipeline()   # une étape qui LIT les références (la sélection ne lit que le catalogue et le kit)
+     invisible(sortie(importer_codes_kit(KIT_REDUIT))); v2 <- verifier_magasin("references", yaml::read_yaml(FICHIER_REFERENCES_META()), config_magasins())
+     tmp <- file.path(tempdir(), "kit_ecarte"); dir.create(tmp, showWarnings = FALSE); file.rename(c(FICHIER_KIT(), FICHIER_KIT_META()), file.path(tmp, c("k.parquet", "k.yaml"))); Sys.unsetenv("SCENARIOS_PMSI_KIT_CSV")
+     err4 <- e_(function() etape_refs()); file.rename(file.path(tmp, c("k.parquet", "k.yaml")), c(FICHIER_KIT(), FICHIER_KIT_META())); Sys.setenv(SCENARIOS_PMSI_KIT_CSV = KIT_NEUTRE)
+     any(grepl("kit REMPLACÉ : précédent = millésime 2025, livraison fixture-reduit", o)) && any(grepl("magasin 10_references EN ÉCART", o)) && grepl("version_livraison : magasin = fixture-reduit ; courant = fixture-neutre", err1) && grepl("FORCER_REFS", err1) &&
+       grepl("^etape_refs : magasin partagé references", err2) && grepl("FORCER_REFS <- TRUE", err2) && grepl("version_livraison", err3) && grepl("GARDE EN ÉCART : version_livraison", e1$preuve[e1$etape == "etape_refs"]) && v2$ok &&
+       grepl("^etape_refs : référence importée ref_codes_kit absente", err4) && grepl("Importer d'abord : 03_outils_maintenance.Rmd, chunk importer_codes_kit", err4) && kit_present() })
+Sys.setenv(SCENARIOS_PMSI_KIT_CSV = KIT_NEUTRE)
 
 Sys.unsetenv("SCENARIOS_PMSI_ETAPES_SEULEMENT")
 Sys.setenv(SCENARIOS_PMSI_PATH = proj, SCENARIOS_PMSI_PROFIL = "diagnostic"); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)"); source(file.path(proj, "config.R"))

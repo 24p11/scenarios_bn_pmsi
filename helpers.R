@@ -249,7 +249,7 @@ sample_das_court <- function(mode_hospit, sexe, cage, ghm2, diag2, duree, nb = N
     
     # HTA : flag porté par un I10 tiré ; I10 retiré si un code hta_autres est présent
     hta_ <- if("I10" %in% das_samples) "I10" else "N"
-    das_final <- dedup_categorie(c(codes_diabete, ajoute_hta(das_samples, hta_, refs$hta_autres)), refs$paires_exclues)
+    das_final <- nettoyer_tokens_das(dedup_categorie(c(codes_diabete, ajoute_hta(das_samples, hta_, refs$hta_autres)), refs$paires_exclues))   # doctrine kit §5 : jamais de token NA / vide collé
     
     tibble::tibble(mode_hospit = mode_hospit_, sexe = sexe_, cage = cage_, ghm2 = ghm2_, diag2 = diag,
                    duree = duree_, poids = poids_, variante = as.integer(variante_debut) + i - 1L, age = age_i,
@@ -297,6 +297,11 @@ sample_das_long <- function(mode_hospit, sexe, age, cage, racine, ghm2, diabete,
   
   da = unlist(stringr::str_split(diagnostic_associes," "))
   da = da[!is.na(da) & nzchar(da)]
+  # Doctrine kit §5 (journal §27.6) : une graine VIDE arrive du catalogue comme le texte "NA" (collapse_graine : NA -> "NA").
+  # La graine reste TELLE QUELLE (colonne `graine` de sortie, catalogue, identifiants : la recette id_v1 porte sur elle) ;
+  # seul l'ASSEMBLAGE des DAS écarte les tokens non-code — plus de DAS littéral « NA » dans diagnostic_associes.
+  graine_ = paste(da, collapse = " ")
+  da = nettoyer_tokens_das(da)
   diag = as.character(diag2)
   diabete_ = as.character(diabete)
   diabete_ = neo_code_de_diag(diag, refs$code_did, refs$code_dnid_ins, refs$code_dnid, defaut = diabete_)
@@ -335,11 +340,12 @@ sample_das_long <- function(mode_hospit, sexe, age, cage, racine, ghm2, diabete,
       codes_diabete <- get_codes_diabete_from_neo(diabete_, cage_, refs$comp_diabete, refs$codes_diab, comp_forcee)
       das_samples <- dedup_categorie(c(da, codes_diabete, das_samples), refs$paires_exclues)
     }
+    das_samples <- nettoyer_tokens_das(das_samples)   # doctrine kit §5 : filtre des tokens non-code AVANT le collage
     
     tibble::tibble(mode_hospit = mode_hospit_, sexe = sexe_, age = age_, cage = cage_, racine = racine_,
                    ghm2 = ghm2_, diabete = as.character(diabete), hta = hta_, diag2 = diag, nbda = nbda_,
                    type_unite = type_unite_, prep_sc = prep_sc_, poids = poids_, variante = as.integer(variante_debut) + i - 1L,
-                   graine = paste(da, collapse = " "), diabete_scenario = diabete_,
+                   graine = graine_, diabete_scenario = diabete_,
                    nb_das = length(das_samples),
                    diagnostic_associes = paste(das_samples, collapse = " ")) |>
       dplyr::bind_rows(df_tmp) -> df_tmp
@@ -770,10 +776,15 @@ top_das_par_cmd <- function(df, n_top = 30){
 #              strate (cage, sexe) -> toutes strates -> "E660" + defaut, plus forts restes
 #              (sum(n) conservé exactement, aucun aléa).
 
-convertir_e669 <- function(codes){
+# cibles (doctrine kit §3, journal §27.4) : NULL = comportement historique (toute image E660x est acceptée) ; sinon vecteur des
+# E660x CODABLES au kit courant — un E669 suffixé dont l'image n'est pas une cible codable (ex. E6690 -> E6600, supprimé en 2025)
+# est ramené au E669 NU, donc réparti ensuite sur les cibles codables (repartir_e669_nu) : jamais une cible hors kit.
+convertir_e669 <- function(codes, cibles = NULL){
   codes <- as.character(codes)
   suff <- !is.na(codes) & grepl("^E669.", codes)
-  codes[suff] <- paste0("E660", substring(codes[suff], 5))
+  image <- paste0("E660", substring(codes[suff], 5))
+  if(!is.null(cibles)) image[!image %in% cibles] <- "E669"
+  codes[suff] <- image
   codes
 }
 
@@ -813,20 +824,28 @@ distribution_e660 <- function(df_ref, col_code = "das", col_n = "nb_das"){
 }
 
 # Classes cibles d'un E669 nu, cascade strate -> globale -> défaut. Retourne tibble(code, part).
-classes_e660 <- function(dist, cage_ = NA, sexe_ = NA, defaut = "0"){
+# cibles (doctrine kit §3) : NULL = historique ; sinon la distribution observée est RESTREINTE aux cibles codables à chaque étage
+# de la cascade (les parts sont renormalisées par repartir_proportionnel : plus forts restes inchangés) ; ultime repli :
+# "E660" + defaut s'il est codable, sinon la DERNIÈRE cible codable en ordre de code (kit 2025 : E6609, « IMC non précisé » —
+# question au journal §27) ; aucune cible codable au kit -> le E669 nu reste tel quel (le filtre des références l'écartera, compté).
+classes_e660 <- function(dist, cage_ = NA, sexe_ = NA, defaut = "0", cibles = NULL){
+  if(!is.null(cibles)) dist <- dist[dist$code %in% cibles, , drop = FALSE]
   if(nrow(dist) > 0 && !is.na(cage_) && !is.na(sexe_)){
     s <- dist[!is.na(dist$cage) & dist$cage == cage_ & dist$sexe == sexe_, , drop = FALSE]
     if(nrow(s) > 0) return(s[order(s$code), c("code", "part")])
   }
   g <- dist[is.na(dist$cage), , drop = FALSE]
   if(nrow(g) > 0) return(g[order(g$code), c("code", "part")])
-  tibble::tibble(code = paste0("E660", defaut), part = 1)
+  if(is.null(cibles)) return(tibble::tibble(code = paste0("E660", defaut), part = 1))
+  cibles <- sort(unique(as.character(cibles)), method = "radix")
+  if(length(cibles) == 0) return(tibble::tibble(code = "E669", part = 1))
+  tibble::tibble(code = if(paste0("E660", defaut) %in% cibles) paste0("E660", defaut) else cibles[length(cibles)], part = 1)
 }
 
 # Éclate les lignes dont col_code == "E669" (nu) en autant de lignes que de classes E660x
 # (cascade sur cage/sexe si présentes), effectifs col_n répartis aux plus forts restes.
 # cols_strate : colonnes conservées telles quelles. Même schéma en sortie.
-repartir_e669_nu <- function(df, col_code, cols_strate, col_n, dist, defaut = "0"){
+repartir_e669_nu <- function(df, col_code, cols_strate, col_n, dist, defaut = "0", cibles = NULL){
   nu <- est_e669_nu(df[[col_code]])
   if(!any(nu)) return(df)
   garde <- df[!nu, , drop = FALSE]
@@ -834,7 +853,7 @@ repartir_e669_nu <- function(df, col_code, cols_strate, col_n, dist, defaut = "0
   a_cage <- "cage" %in% names(df); a_sexe <- "sexe" %in% names(df)
   out <- vector("list", nrow(lignes))
   for(i in seq_len(nrow(lignes))){
-    cl <- classes_e660(dist, if(a_cage) as.character(lignes$cage[i]) else NA, if(a_sexe) as.character(lignes$sexe[i]) else NA, defaut)
+    cl <- classes_e660(dist, if(a_cage) as.character(lignes$cage[i]) else NA, if(a_sexe) as.character(lignes$sexe[i]) else NA, defaut, cibles)
     alloc <- repartir_proportionnel(lignes[[col_n]][i], cl$part)
     k <- which(alloc > 0)
     if(length(k) == 0) next
@@ -854,9 +873,9 @@ reagreger <- function(df, cols, col_n){
 
 # Table de comptes : conversion suffixée, répartition du nu, ré-agrégation sum(col_n) par
 # (cols_strate, col_code). Schéma de sortie = cols_strate + col_code + col_n (ordre d'origine).
-convertir_e669_comptes <- function(df, col_code, cols_strate, col_n, dist, defaut = "0"){
-  df[[col_code]] <- convertir_e669(df[[col_code]])
-  df <- repartir_e669_nu(df, col_code, cols_strate, col_n, dist, defaut)
+convertir_e669_comptes <- function(df, col_code, cols_strate, col_n, dist, defaut = "0", cibles = NULL){
+  df[[col_code]] <- convertir_e669(df[[col_code]], cibles)
+  df <- repartir_e669_nu(df, col_code, cols_strate, col_n, dist, defaut, cibles)
   reagreger(df, c(cols_strate, col_code), col_n)
 }
 
@@ -1652,9 +1671,11 @@ lire_si_present <- function(chemin, produit_par = "l'étape amont", mode = "auto
 # Chaque magasin partagé porte un _meta.yaml avec LES PARAMÈTRES QUI LE DÉFINISSENT ; à chaque chargement la config
 # courante lui est comparée : divergence -> stop nommant les clés en écart et les issues. Les partiels gardent leurs
 # clés bloquantes historiques ; les références les 6 clés de l'ancienne condition Q13.
+CLES_KIT <- c("millesime_kit", "version_livraison")   # provenance de la référence importée ref_codes_kit (lues dans son méta, pas dans la config)
 CLES_MAGASINS <- list(
   partiels   = c("K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS"),
-  references = c("AN_REF", "ANS_COURTS", "SEUIL_REF_DAS", "SEUIL_REF_IMPRECIS", "SEUIL_REF_PAIRES", "CONVERSION_E669", "BARE_E669_DEFAUT", "CLES_ADMIN_LONGS", "DUREE_LONGS", "DUREE_COURTS", "COLS_ADMIN_COURTS"),   # COLS_ADMIN_COURTS : photographie courts AVEC type_unite (§26)
+  references = c("AN_REF", "ANS_COURTS", "SEUIL_REF_DAS", "SEUIL_REF_IMPRECIS", "SEUIL_REF_PAIRES", "CONVERSION_E669", "BARE_E669_DEFAUT", "CLES_ADMIN_LONGS", "DUREE_LONGS", "DUREE_COURTS", "COLS_ADMIN_COURTS",   # COLS_ADMIN_COURTS : photographie courts AVEC type_unite (§26)
+                 CLES_KIT),   # doctrine kit (§27) : millesime_kit + version_livraison de ref_codes_kit — un changement de kit met les références FILTRÉES en écart -> FORCER_REFS
   catalogue  = c("ANS_HISTORIQUE", "TYPES_ETBS_LONGS", "SEUIL_PIVOT", "CONVERSION_E669", "BARE_E669_DEFAUT", "K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS"),
   courts     = c("ANS_COURTS", "SEUIL_PIVOT", "DUREE_COURTS", "PIVOTS_COURTS", "CONVERSION_E669", "BARE_E669_DEFAUT"))   # 30_courts = le TIRABLE (pivots), plus le tirage
 DRAPEAUX_MAGASINS <- c(partiels = "FORCER_PARTIELS", references = "FORCER_REFS", catalogue = "FORCER_CATALOGUE", courts = "FORCER_COURTS")
@@ -2003,7 +2024,7 @@ preparer_courts_adoptes <- function(df, campagne, typo = NULL, populations = POP
 # Cohérence livrable / registre d'une campagne adoptée : scénarios distincts par branche du livrable == lignes du registre.
 verifier_adoption <- function(df_livrable, registre_lignes){
   b <- c("long", "court")
-  liv <- vapply(b, function(x) dplyr::n_distinct(df_livrable$id_scenario[df_livrable$branche == x]), integer(1))
+  liv <- vapply(b, function(x) dplyr::n_distinct(id_scenario_base(df_livrable$id_scenario[df_livrable$branche == x])), integer(1))   # sans le suffixe -aN des tenues admin (longs re-habillés à N > 1, §27)
   reg <- vapply(b, function(x) sum(registre_lignes$branche == x), integer(1))
   list(ok = all(liv == reg), livrable = liv, registre = reg,
        texte = paste(sprintf("%s : livrable %d scénarios distincts / registre %d (%s)", b, liv, reg, ifelse(liv == reg, "égaux", "ÉCART")), collapse = " ; "))
@@ -2023,4 +2044,185 @@ empreinte_version <- function(racine, fichiers = FICHIERS_CODE, env = globalenv(
   list(hash = hash, nb_etapes = length(noms), etapes = noms, fichiers = fichiers[presents], manquants = fichiers[!presents],
        texte = sprintf("code : empreinte %s (%d fichiers%s) ; %d fonctions etape_* chargées", hash, sum(presents),
                        if(any(!presents)) " ; ABSENTS : " %+% paste(fichiers[!presents], collapse = ", ") else "", length(noms)))
+}
+
+## ---- M. Chantier « doctrine kit courant + adoption réparée » (journal §27) ----
+# Doctrine : plus AUCUN code hors du kit ATIH courant dans les campagnes nouvelles. Le kit (liste des codes codables, livraison
+# recode-icd) est une référence IMPORTÉE — fournie par un autre projet, pas extraite de la base (premier usage de ce type de
+# référence ; la CCAM suivra) : 10_references/ref_codes_kit.parquet + ref_codes_kit_meta.yaml (provenance). Il sert à quatre
+# endroits, jamais sur les graines ni sur le catalogue (les identifiants ne bougent pas) : (1) le filtre des références qui
+# FOURNISSENT des codes aux tirages ; (2) les cibles de la conversion E669 ; (3) l'exclusion à la sélection des profils (et des
+# pivots courts) dont le DP est interdit ; (4) les contrôles « zéro code hors kit » du livrable.
+
+# --- M1. Référence importée ref_codes_kit : lecture du CSV, validation, index -------------------------------------
+COLONNES_KIT <- c("code_atih", "code", "libelle", "codable_mco", "statut_mco", "interdit_dp", "interdit_dr", "interdit_das", "millesime_kit", "version_livraison")
+# Clé de jointure avec les codes de la base : code_atih (format PMSI, sans point : E1100 ; la colonne `code` porte le point, E11.00).
+# Normalisation défensive des deux côtés : majuscules, tout caractère hors [A-Z0-9+] retiré (le kit 2025 porte 360 codes à extension « + »).
+normaliser_code_kit <- function(x) gsub("[^A-Z0-9+]", "", toupper(as.character(x)))
+booleen_kit <- function(x){
+  if(is.logical(x)) return(x)
+  v <- tolower(trimws(as.character(x))); r <- rep(NA, length(v))
+  r[v %in% c("true", "t", "1", "vrai", "oui")] <- TRUE; r[v %in% c("false", "f", "0", "faux", "non")] <- FALSE
+  r
+}
+lire_csv_kit <- function(chemin_csv){
+  if(length(chemin_csv) != 1 || is.na(chemin_csv) || !file.exists(chemin_csv)) stop("importer_codes_kit : fichier introuvable : " %+% paste(chemin_csv, collapse = "") %+% " (attendu : le codes.csv de la livraison recode-icd).", call. = FALSE)
+  utils::read.csv(chemin_csv, colClasses = "character", fileEncoding = "UTF-8", check.names = FALSE, na.strings = character(0), stringsAsFactors = FALSE)
+}
+# Validation et mise en forme : colonnes attendues, drapeaux booléens, clé unique, UNE provenance (millésime, livraison).
+# Retourne list(kit = tibble, meta = provenance pour ref_codes_kit_meta.yaml).
+preparer_kit <- function(df, chemin_source = NA_character_){
+  manq <- setdiff(COLONNES_KIT, names(df)); if(length(manq)) stop("kit : colonnes manquantes dans le CSV : " %+% paste(manq, collapse = ", ") %+% " (attendues : " %+% paste(COLONNES_KIT, collapse = ", ") %+% ").", call. = FALSE)
+  if(nrow(df) == 0) stop("kit : le CSV ne contient aucun code.", call. = FALSE)
+  k <- tibble::as_tibble(df[, COLONNES_KIT, drop = FALSE])
+  k$code_atih <- normaliser_code_kit(k$code_atih)
+  for(cc in c("codable_mco", "interdit_dp", "interdit_dr", "interdit_das")){
+    b <- booleen_kit(k[[cc]]); if(anyNA(b)) stop("kit : colonne " %+% cc %+% " : valeurs non booléennes (true / false attendus), ex. " %+% paste(utils::head(unique(as.character(k[[cc]])[is.na(b)]), 3), collapse = ", "), call. = FALSE)
+    k[[cc]] <- b
+  }
+  if(any(!nzchar(k$code_atih))) stop("kit : code_atih vide sur " %+% sum(!nzchar(k$code_atih)) %+% " ligne(s).", call. = FALSE)
+  if(anyDuplicated(k$code_atih)) stop("kit : code_atih dupliqué (clé de jointure) : " %+% paste(utils::head(unique(k$code_atih[duplicated(k$code_atih)]), 5), collapse = ", "), call. = FALSE)
+  mil <- unique(as.character(k$millesime_kit)); ver <- unique(as.character(k$version_livraison))
+  if(length(mil) != 1 || length(ver) != 1 || !nzchar(mil) || !nzchar(ver)) stop("kit : une seule provenance attendue (millesime_kit : " %+% paste(mil, collapse = ",") %+% " ; version_livraison : " %+% paste(ver, collapse = ",") %+% ").", call. = FALSE)
+  k$millesime_kit <- as.character(k$millesime_kit); k$version_livraison <- as.character(k$version_livraison)
+  list(kit = k, meta = list(reference = "ref_codes_kit", type = "importee", statut = "exportable",
+                            millesime_kit = mil, version_livraison = ver, date_import = as.character(Sys.Date()), chemin_source = as.character(chemin_source),
+                            colonne_jointure = "code_atih", n_codes = nrow(k), n_codables_mco = sum(k$codable_mco), n_interdit_dp = sum(k$interdit_dp), n_interdit_dr = sum(k$interdit_dr),
+                            n_interdit_das = sum(k$interdit_das), statuts_mco = as.list(table(k$statut_mco)),
+                            note = "référence IMPORTÉE (fournie par la livraison recode-icd, pas extraite de la base) ; données ATIH publiques ; le CSV source n'est pas versionné dans le dépôt"))
+}
+# Index du kit : trois ensembles de codes (présents, admis en DAS, admis en DP) + provenance. Admis en DAS = présent, codable_mco,
+# non interdit_das ; admis en DP = présent, codable_mco, non interdit_dp.
+indexer_kit <- function(kit){
+  k <- as.data.frame(kit); code <- normaliser_code_kit(k$code_atih); cod <- booleen_kit(k$codable_mco)
+  structure(list(codes = code, codables = code[cod], das_ok = code[cod & !booleen_kit(k$interdit_das)], dp_ok = code[cod & !booleen_kit(k$interdit_dp)],
+                 millesime_kit = as.character(k$millesime_kit[1]), version_livraison = as.character(k$version_livraison[1]), n = nrow(k)), class = c("index_kit", "list"))
+}
+das_admis_kit <- function(codes, ik, exempts = character(0)){ codes <- as.character(codes); codes %in% ik$das_ok | codes %in% exempts }
+dp_admis_kit  <- function(codes, ik) as.character(codes) %in% ik$dp_ok
+# Motif du rejet d'un code (NA = admis) : « absent du kit » (supprimé sans trace, ex. M1426), « non codable » (père interdit,
+# supprimé listé), « interdit en DAS » / « interdit en DP ».
+motif_das_kit <- function(codes, ik){ codes <- as.character(codes)
+  ifelse(codes %in% ik$das_ok, NA_character_, ifelse(!codes %in% ik$codes, "absent du kit", ifelse(!codes %in% ik$codables, "non codable", "interdit en DAS"))) }
+motif_dp_kit <- function(codes, ik){ codes <- as.character(codes)
+  ifelse(codes %in% ik$dp_ok, NA_character_, ifelse(!codes %in% ik$codes, "absent du kit", ifelse(!codes %in% ik$codables, "non codable", "interdit en DP"))) }
+
+# --- M2. Filtre des références qui FOURNISSENT des codes aux tirages (complétion des longs, saturation des courts) ---
+# filtrer_ref_kit : retire toute ligne dont un code (colonnes cols_code) est absent du kit, non codable ou interdit en DAS.
+# exempts : les néo-codes diabète (E10 / E11i / E11ni) des références — des marqueurs internes, rétro-codés en codes réels au
+# tirage, jamais des codes du livrable. AUCUN filtre sur les colonnes de STRATE (diag2 des références : une clé qui doit
+# épouser le catalogue, intact). Retourne list(df, exclus = tibble(code, motif, lignes, effectif) trié par effectif décroissant,
+# codes_exclus, lignes_exclues, effectif_exclu).
+filtrer_ref_kit <- function(df, cols_code, ik, col_n, exempts = character(0)){
+  garde <- rep(TRUE, nrow(df)); ex <- NULL
+  for(cc in cols_code){
+    adm <- das_admis_kit(df[[cc]], ik, exempts); garde <- garde & adm
+    if(any(!adm)) ex <- dplyr::bind_rows(ex, tibble::tibble(code = as.character(df[[cc]][!adm]), effectif = as.numeric(df[[col_n]][!adm])))
+  }
+  exclus <- if(is.null(ex)) tibble::tibble(code = character(0), motif = character(0), lignes = integer(0), effectif = numeric(0)) else
+    ex |> dplyr::summarise(lignes = dplyr::n(), effectif = sum(effectif), .by = code) |> dplyr::mutate(motif = motif_das_kit(code, ik)) |>
+      dplyr::arrange(dplyr::desc(effectif), code) |> dplyr::select(code, motif, lignes, effectif)
+  list(df = df[garde, , drop = FALSE], exclus = exclus, codes_exclus = nrow(exclus), lignes_exclues = as.integer(sum(!garde)), effectif_exclu = sum(as.numeric(df[[col_n]][!garde])))
+}
+# ref_comp_diabete ne porte pas de codes mais les ENGENDRE : (néo-code, complication) -> code réel par retro_code_diabete (E10x,
+# E11x0, E11x8 ; complication 8 -> 9 comme au tirage). Une ligne dont le code engendré est hors kit est retirée.
+filtrer_comp_diabete_kit <- function(df, ik){
+  comp <- as.character(df$comp); comp[!is.na(comp) & comp == "8"] <- "9"
+  d <- df; d$.code <- retro_code_diabete(as.character(df$diabete), comp); d$.code[is.na(d$.code)] <- "E10"   # néo-code inconnu : ligne conservée (exempt)
+  r <- filtrer_ref_kit(d, ".code", ik, "nb", exempts = "E10"); r$df$.code <- NULL
+  r
+}
+# Compte rendu d'un filtre : la ligne imprimée (« N codes exclus par la doctrine kit : <les 10 premiers avec effectifs> ») et
+# l'entrée consignée au méta du magasin des références (par référence filtrée).
+texte_exclus_kit <- function(nom, r, n_max = 10){
+  if(r$codes_exclus == 0) return(sprintf("  %s : 0 code exclu par la doctrine kit", nom))
+  sprintf("  %s : %d codes exclus par la doctrine kit (%d lignes, effectif %s) : %s%s", nom, r$codes_exclus, r$lignes_exclues, format(r$effectif_exclu, big.mark = " "),
+          paste(sprintf("%s (%s, %s)", utils::head(r$exclus$code, n_max), format(utils::head(r$exclus$effectif, n_max), trim = TRUE), utils::head(r$exclus$motif, n_max)), collapse = " ; "),
+          if(r$codes_exclus > n_max) " ; …" else "")
+}
+resume_exclus_kit <- function(r, n_max = 10) list(codes_exclus = as.integer(r$codes_exclus), lignes_exclues = as.integer(r$lignes_exclues), effectif_exclu = as.numeric(r$effectif_exclu),
+  premiers = if(r$codes_exclus == 0) list() else as.list(stats::setNames(as.numeric(utils::head(r$exclus$effectif, n_max)), utils::head(r$exclus$code, n_max))),
+  motifs = if(r$codes_exclus == 0) list() else as.list(table(r$exclus$motif)))
+# Codes de doctrine (astérisques du diabète, codes_diabete.yaml) : une « autre pourvoyeuse de codes » — même filtre, au chargement du contexte.
+filtrer_codes_diab_kit <- function(codes_diab, ik){
+  adm <- das_admis_kit(codes_diab$code, ik)
+  list(codes_diab = codes_diab[adm, , drop = FALSE], exclus = as.character(codes_diab$code[!adm]))
+}
+
+# --- M3. Cibles de la conversion E669 alignées sur le kit ------------------------------------------------------------
+# Les cibles ne sont plus figées : ce sont les E660x admis en DAS au kit courant (kit 2025 : E6603..E6609 ; E6600..E6602 supprimés).
+cibles_e660_kit <- function(ik) sort(unique(grep("^E660.", ik$das_ok, value = TRUE)), method = "radix")
+
+# --- M4. Le token « NA » dans diagnostic_associes --------------------------------------------------------------------
+# Bug d'assemblage trouvé par l'audit : un profil à graine vide collait le NA de R comme TEXTE dans diagnostic_associes.
+# nettoyer_tokens_das : filtre des tokens NA, "NA" et vides AVANT le paste (les deux branches, tirage et adoption).
+# Les graines restent telles quelles dans le catalogue et les pivots : aucun identifiant ne bouge.
+nettoyer_tokens_das <- function(v){ v <- as.character(v); v[!is.na(v) & nzchar(v) & v != "NA"] }
+nettoyer_das_colle <- function(x){
+  r <- vapply(split_das(x), function(v) paste(nettoyer_tokens_das(v), collapse = " "), character(1), USE.NAMES = FALSE)
+  r[is.na(x)] <- NA_character_
+  r
+}
+
+# --- M5. Contrôles « zéro code hors kit » du livrable (contrôles §8.2, les deux branches) ---------------------------
+# (a) tout DP (diag2) est codable et non interdit en DP ; (b) tout DAS est codable et non interdit en DAS ; (c) aucun token
+# non-code (motif MOTIF_CODE_DAS). par_code chiffre les restes ; dont_graine = tokens hors kit PORTÉS PAR LA GRAINE du scénario
+# (longs : la graine n'est jamais filtrée — décision utilisateur du 2026-12-03 : aucune action, les restes sont comptés).
+controle_kit <- function(df, ik, motif = MOTIF_CODE_DAS, col_dp = "diag2", col_das = "diagnostic_associes", col_graine = "graine"){
+  vide <- tibble::tibble(position = character(0), code = character(0), motif = character(0), n = integer(0), dont_graine = integer(0))
+  res <- list(lignes = nrow(df), dp_hors_kit = 0L, das_hors_kit = 0L, tokens_non_code = 0L, das_hors_kit_graine = 0L, par_code = vide)
+  if(nrow(df) == 0) return(res)
+  pc <- NULL
+  if(col_dp %in% names(df)){
+    dp <- as.character(df[[col_dp]]); m <- motif_dp_kit(dp, ik); res$dp_hors_kit <- as.integer(sum(!is.na(m)))
+    if(any(!is.na(m))) pc <- tibble::tibble(position = "DP", code = dp[!is.na(m)], motif = m[!is.na(m)], graine = FALSE)
+  }
+  if(col_das %in% names(df)){
+    das <- split_das(df[[col_das]]); tok <- unlist(das, use.names = FALSE)
+    if(length(tok) > 0){
+      ligne <- rep(seq_len(nrow(df)), lengths(das))
+      m <- motif_das_kit(tok, ik); non_code <- !grepl(motif, tok); m[non_code] <- "token non-code"
+      en_graine <- rep(FALSE, length(tok))
+      if(col_graine %in% names(df)){ g <- split_das(df[[col_graine]]); en_graine <- paste(ligne, tok, sep = "\r") %in% paste(rep(seq_len(nrow(df)), lengths(g)), unlist(g, use.names = FALSE), sep = "\r") }
+      ko <- !is.na(m)
+      res$tokens_non_code <- as.integer(sum(non_code)); res$das_hors_kit <- as.integer(sum(ko & !non_code)); res$das_hors_kit_graine <- as.integer(sum(ko & !non_code & en_graine))
+      if(any(ko)) pc <- dplyr::bind_rows(pc, tibble::tibble(position = "DAS", code = tok[ko], motif = m[ko], graine = en_graine[ko]))
+    }
+  }
+  if(!is.null(pc)) res$par_code <- pc |> dplyr::summarise(n = dplyr::n(), dont_graine = sum(graine), .by = c(position, code, motif)) |> dplyr::arrange(position, dplyr::desc(n), code)
+  res
+}
+fusionner_controles_kit <- function(liste){
+  liste <- liste[!vapply(liste, is.null, logical(1))]
+  if(length(liste) == 0) return(controle_kit(data.frame(), NULL))
+  r <- list(); for(k in c("lignes", "dp_hors_kit", "das_hors_kit", "tokens_non_code", "das_hors_kit_graine")) r[[k]] <- as.integer(sum(vapply(liste, function(x) as.integer(x[[k]]), integer(1))))
+  pc <- dplyr::bind_rows(lapply(liste, function(x) x$par_code))
+  r$par_code <- if(nrow(pc) == 0) pc else pc |> dplyr::summarise(n = sum(n), dont_graine = sum(dont_graine), .by = c(position, code, motif)) |> dplyr::arrange(position, dplyr::desc(n), code)
+  r
+}
+anomalies_kit <- function(ck) as.integer(ck$dp_hors_kit + ck$das_hors_kit + ck$tokens_non_code)
+ligne_controle_kit <- function(nom, ck, informatif = FALSE){
+  a <- anomalies_kit(ck)
+  sprintf("%-16s dp_hors_kit = %d ; das_hors_kit = %d (dont portés par la graine = %d) ; tokens_non_code = %d%s", nom, ck$dp_hors_kit, ck$das_hors_kit, ck$das_hors_kit_graine, ck$tokens_non_code,
+          if(a > 0) (if(informatif) "  (informatif : corpus historique)" else "  <- ANOMALIE") else "")
+}
+meta_controle_kit <- function(ck, n_max = 50) list(dp_hors_kit = ck$dp_hors_kit, das_hors_kit = ck$das_hors_kit, das_hors_kit_graine = ck$das_hors_kit_graine, tokens_non_code = ck$tokens_non_code,
+  par_code = if(nrow(ck$par_code) == 0) list() else lapply(seq_len(min(nrow(ck$par_code), n_max)), function(i) as.list(ck$par_code[i, ])))
+
+# --- M6. Adoption : RE-HABILLAGE des longs (défaut confirmé sur pièces : l'adoption reproduisait l'habillage de l'ancien corpus) ---
+# L'habillage est la couche REJOUABLE (doctrine existante) : depuis l'ancien corpus préparé (preparer_longs_adoptes : ids, hash,
+# registre — inchangés), les colonnes d'habillage (COLS_ADMIN + duree, repli_admin) sont retirées, les tenues multiples de
+# l'ancienne convention redeviennent UN scénario (une ligne par id_scenario), puis l'habillage COURANT est rejoué (habiller_admin :
+# tirage pondéré par n, photographie filtrée sur la durée de la branche, repli hiérarchique, nb_variantes courant) et la typologie
+# DPEC / TPEC recalculée avec la durée re-tirée. DAS, graines, id_profil, id_scenario, hash_das : intouchés. Le set.seed est à
+# la charge de l'appelant (déterminisme par campagne).
+rehabiller_longs_adoptes <- function(df, v_admin, typo, nb_variantes = 1L, niveaux = NIVEAUX_REPLI_ADMIN, cols_apport = c(COLS_ADMIN, "duree"), duree_perimetre = DUREE_LONGS){
+  d0 <- tibble::as_tibble(df)
+  ch0 <- controle_habillage(d0, cols_apport, duree_perimetre)
+  scen <- dplyr::n_distinct(d0$id_scenario)
+  avant <- list(lignes = nrow(d0), scenarios = scen, tenues_par_scenario = if(scen > 0) round(nrow(d0) / scen, 2) else NA_real_, na_habillage = ch0$na_habillage, duree_hors_perimetre = ch0$duree_hors_perimetre)
+  d <- d0[!duplicated(d0$id_scenario), setdiff(names(d0), c(cols_apport, "repli_admin")), drop = FALSE]
+  h <- habiller_admin(d, v_admin, niveaux, cols_apport, nb_variantes, NULL, "longs adoptés", suffixer_id = TRUE)
+  h <- typologie_sejour(h, typo, col_age = "age", col_duree = "duree")
+  list(df = h, avant = avant, apres = controle_habillage(h, cols_apport, duree_perimetre, nb_variantes))
 }

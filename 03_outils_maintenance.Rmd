@@ -35,6 +35,9 @@ et les gestes destructeurs exigent une confirmation explicite (`JE_CONFIRME_… 
 |---|---|---|
 | « could not find function "etape_…" » (fonction inconnue) | `session` de ce fichier | Vérifier la **version du code** : l'empreinte affichée doit être celle d'un poste à jour ; sinon les fichiers de code déployés (copie manuelle) sont plus anciens que le notebook. |
 | « magasin partagé … en écart … FORCER_… » | `01_preparation_donnees.Rmd`, encadré FORCER_* | Régénérer le magasin cité, sous le drapeau cité, et seulement lui. |
+| « référence importée ref_codes_kit absente … importer d'abord » | `importer_codes_kit` | Le kit ATIH courant (liste des codes codables) n'a pas encore été importé sur ce répertoire de travail. |
+| Une nouvelle livraison du kit ATIH (recode-icd) est disponible | `importer_codes_kit`, puis 01 avec `FORCER_REFS <- TRUE` | Le kit remplace le précédent ; les références filtrées par l'ancien passent « en écart » et se régénèrent. |
+| Le livrable d'une campagne adoptée porte des longs à durée / modes vides ou plusieurs lignes par scénario | `adoption` (relance sur les mêmes sources) | L'adoption rejoue désormais l'habillage courant : une ligne par scénario, zéro vide ; identifiants et registre inchangés. |
 | « campagne … CLOSE » / « déjà inscrite — changez d'identifiant » | `02_campagne.Rmd`, chunk `ouvrir_campagne` | Une campagne inscrite ne se re-tire jamais : nouvel identifiant. |
 | « selection/_meta.yaml : paramètres différents » ou « sidecar … attendu / reçu » sur une campagne **non inscrite** | `vider_campagne_courante` | Le dossier de travail de la campagne a été produit sous d'autres paramètres ; on le vide, puis on rejoue 02 depuis `selection`. |
 | Je veux mesurer le débit **sans consommer** de campagne | `palier_surcharge` → `palier_tirage` → `vider_palier` | Un palier tire sur un budget réduit, hors registre, puis se nettoie. |
@@ -64,6 +67,31 @@ cat(empreinte_version(PATH_PROJET)$texte, "\n")
 cat("git :", suppressWarnings(tryCatch(system2("git", c("-C", shQuote(PATH_PROJET), "log", "--oneline", "-1"), stdout = TRUE, stderr = FALSE), error = function(e) character(0))), "(vide = pas de dépôt git sur ce poste : déploiement par copie)\n")
 cat("CAMPAGNE =", CAMPAGNE, "|", statut_campagne_registre(CAMPAGNE, lire_registre(DIR_REGISTRE()))$texte, "| surcharge active :", surcharge_active(), "\n")
 afficher_sources_campagne()
+etat_pipeline()
+```
+
+---
+
+# 0b. Importer le kit ATIH courant (référence importée `ref_codes_kit`)
+
+Le pipeline n'écrit plus aucun code diagnostique hors du **kit ATIH courant** dans les campagnes nouvelles. Ce kit n'est
+pas extrait de la base : c'est une **référence importée**, fournie par le projet `recode-icd` (fichier `codes.csv` de sa
+livraison : un code par ligne, avec ses drapeaux « codable en MCO », « interdit en DP », « interdit en DAS »). Ce chunk le
+dépose dans `10_references/ref_codes_kit.parquet`, avec un fichier compagnon `ref_codes_kit_meta.yaml` qui garde sa
+provenance (millésime, version de livraison, date d'import, chemin source). Le `codes.csv` lui-même n'est pas versionné
+dans ce dépôt. Données ATIH publiques : la référence est exportable.
+
+```{r importer_codes_kit, eval=FALSE}
+# Ce que ce chunk TOUCHE : 10_references/ref_codes_kit.parquet et ref_codes_kit_meta.yaml (créés ou REMPLACÉS).
+# Ce qu'il ne touche JAMAIS : les autres références, le catalogue, le tirable, le registre, les livrables.
+# QUAND : une fois avant la première extraction sur un répertoire de travail ; puis à chaque nouvelle livraison du kit.
+# QUAND PAS : en cours de campagne (un kit différent met les références « en écart » : les étapes de tirage s'arrêtent tant
+#   qu'elles n'ont pas été régénérées — 01, FORCER_REFS <- TRUE). Réimporter le MÊME fichier est sans effet (idempotent).
+# Ce que vous verrez : « kit importé : millésime …, livraison … — N codes (… codables MCO ; interdits en DP : … ; interdits en
+#   DAS : …) » ; si des références existent déjà sous un autre kit : « ATTENTION : … magasin 10_references EN ÉCART … FORCER_REFS ».
+#   Durée : secondes.
+CHEMIN_CODES_CSV <- "<livraison recode-icd>/codes.csv"   # <- À ÉDITER : le codes.csv de la livraison (outputs/livraisons/recode-icd_fiches_generation_<version>_atih-<millésime>/)
+importer_codes_kit(CHEMIN_CODES_CSV)
 etat_pipeline()
 ```
 
@@ -117,7 +145,14 @@ Une campagne produite par les anciens scripts (un dossier daté `scenarios_longs
 `adulte/` et `pediatrie/`, et le corpus courts historique `30_courts/scenarios_courts.parquet` posé par la
 réorganisation) devient une campagne à part entière : livrable unique reconstruit (`scenarios_<C>.parquet`,
 méta `origine = adoption`), identifiants recalculés, **inscription au registre des deux branches — les courts
-sont inclus**, annexes datées renommées. Aucun scénario n'est re-tiré. Idempotent. Garde-fous : plusieurs corpus
+sont inclus**, annexes datées renommées. Aucun scénario n'est re-tiré (diagnostics associés, graines, identifiants et
+registre inchangés). En revanche l'**habillage des longs est rejoué** au standard courant : l'ancien corpus pouvait porter
+plusieurs lignes par scénario, des durées et des modes d'entrée / sortie vides, des durées inférieures à 3 nuits ; le
+livrable adopté porte une ligne par scénario, une durée et des modes tirés dans la photographie courante (pondérés par
+les effectifs, durées du périmètre des longs), la typologie recalculée avec cette durée, et plus de « NA » écrit comme
+un diagnostic. Les courts historiques sont adoptés tels quels. Un `rapport_adoption_<C>.txt` chiffre l'avant / après et,
+à titre informatif, les codes hors kit du corpus historique. Prérequis : le kit importé et des références à jour (01).
+Idempotent. Garde-fous : plusieurs corpus
 datés → le chemin `SOURCE_LONGS` est obligatoire (jamais de choix silencieux) ; un livrable du même nom qui n'est
 pas une adoption → stop, rien écrasé.
 
@@ -127,8 +162,12 @@ pas une adoption → stop, rien écrasé.
 # Ce qu'il ne touche JAMAIS : les corpus sources, le catalogue, le tirable, les autres campagnes.
 # QUAND : une fois, après la réorganisation, pour que la campagne historique compte au registre et ait son livrable unique.
 # QUAND PAS : si la campagne a déjà été adoptée depuis les mêmes sources (relance = « réécriture idempotente », sans dommage) ;
-#   si un palier est actif (refus). Ce que vous verrez : « longs adoptés : … », « courts adoptés : … », « vérifications livrable /
-#   registre : long : … (égaux) ; court : … (égaux) », « livrable adopté … ». Durée : minutes.
+#   si un palier est actif (refus). Ce que vous verrez : « longs adoptés : … », « longs RE-HABILLÉS : avant = … lignes pour …
+#   scénarios (… tenues / scénario ; … lignes à NA d'habillage ; … durées hors 3-100) -> après = … lignes (… NA d'habillage = 0 …) »,
+#   « courts adoptés : … », « tokens « NA » retirés … », « vérifications livrable / registre : long : … (égaux) ; court : … (égaux) »,
+#   le rapport d'adoption (« TOTAL anomalies (habillage des longs) = 0 » attendu ; doctrine kit : informatif), « livrable adopté … ».
+#   Une campagne DÉJÀ adoptée avant cette réparation se ré-adopte en relançant ce chunk sur les mêmes sources (registre inchangé).
+#   Durée : minutes.
 CAMPAGNE_A_ADOPTER <- "C1"                                                                                   # identifiant de la campagne adoptée
 SOURCE_LONGS <- file.path(PATH_RESULTS, "_a_reorganiser", "exports", "scenarios_longs_tirage_v8_AAAAMMJJ")   # <- À ÉDITER : le dossier daté (ou le fichier .parquet) des longs
 FICHIER_COURTS <- FICHIER_COURTS_HISTORIQUE()                                                                # 30_courts/scenarios_courts.parquet (posé par la réorganisation)

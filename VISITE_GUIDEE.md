@@ -413,6 +413,7 @@ des longs : plages `chunk_range` parallélisables, débit par chunk, extrapolati
   apprentissage). La même note vit au méta du livrable (`notes_familles`).
 
 ### 5b. Les dix tables de référence (ce que le tirage consomme)
+(Ce sont les références EXTRAITES de la base ; les références IMPORTÉES — le kit ATIH — sont au §5f.)
 `ref_das_aigu` (les candidats de complétion des longs, par strate fine),
 `ref_das_chronique` + `ref_nb_chroniques` (les courts : la prévalence ET le
 nombre de pathologies chroniques sont estimés sur les séjours LONGS — les
@@ -451,6 +452,7 @@ l'habillage) : c'est leur statut interne qui rend cela sûr. Le statut est
 | `ref_v_admin_courts`, `ref_v_admin_longs` | photographies admin, NON seuillées | interne |
 | `ref_paires_chroniques` | référentiel de mesure de vraisemblance des paires (agrégat seuillé par `SEUIL_REF_PAIRES`, usage aval déclaré — Q93 actée) | **exportable** |
 | `ref_substitution_imprecis` | référentiel de la substitution aval des codes « sans précision » | **exportable** |
+| `ref_codes_kit` (référence IMPORTÉE, §5f) | le kit ATIH courant : codes codables, interdits en DP / en DAS | **exportable** |
 
 ### 5c. La sélection de campagne (quota_dp_fixe)
 Priorité de doctrine : **la représentativité des diagnostics passe avant
@@ -615,6 +617,58 @@ temps il prend, et chaque arrêt prévu est annoncé avant d'arriver.
 - **Données de la démo** → aléatoires, sans aucune validité épidémiologique :
   utiles pour lire les étapes et les livrables, jamais pour une conclusion.
 
+### 5f. Trois types de références, et la doctrine « kit courant »
+
+Le dossier `10_references/` porte désormais trois types de références, à ne pas confondre :
+
+| Type | D'où elle vient | Qui l'écrit | Exemples |
+|---|---|---|---|
+| **extraite** | de la base PMSI, par une requête | `etape_refs` (régénérable : `FORCER_REFS`) | les dix tables du §5b |
+| **importée** | d'un AUTRE projet, sous forme de fichier livré | un outil d'import de `03_outils_maintenance.Rmd` ; jamais `etape_refs`, jamais effacée par `FORCER_REFS` | `ref_codes_kit` (la CCAM suivra ce schéma) |
+| **de doctrine** | du dépôt lui-même (`referentiels/*.yaml`, versionnés) | personne à l'exécution | codes diabète, exclusions de paires, typologie |
+
+Une référence importée a son propre fichier compagnon de provenance (`<nom>_meta.yaml` : millésime, version de
+livraison, date d'import, chemin source) et un statut (§5b) : `ref_codes_kit` — données ATIH publiques — est
+**exportable**. Son fichier source (`codes.csv` de la livraison `recode-icd`) n'est PAS versionné ici ; la démo et les
+tests utilisent un kit fixture fictif écrit par le générateur (`generer_kit_fixture`).
+
+**La doctrine kit courant** (journal §27) : plus aucun code diagnostique hors du kit ATIH courant dans les campagnes
+nouvelles. Un audit du livrable réel avait montré des codes supprimés par l'ATIH, des pères non codables, des DP
+interdits en position de DP et le mot « NA » écrit comme un diagnostic. Le kit agit à **quatre endroits, et jamais sur
+les graines ni sur le catalogue** — c'est ce qui garantit qu'aucun identifiant ne bouge :
+
+1. **à la construction des références qui fournissent des codes** (`ref_das_aigu`, `ref_das_chronique`,
+   `ref_paires_chroniques`, `ref_comp_diabete`, et les astérisques du diabète au chargement) : les codes absents du kit,
+   non codables ou interdits en DAS en sont retirés (`filtrer_ref_kit`), avec un compte imprimé et consigné au méta ;
+   les colonnes `diag2` de ces tables, qui sont des CLÉS de strate et doivent épouser le catalogue, ne sont pas filtrées ;
+2. **aux cibles de la conversion E669 → E660x** : ce sont les E660x codables du kit (`cibles_e660_kit`), plus une liste figée ;
+3. **à la sélection** : un profil long (ou un pivot court) dont le DP est interdit en DP ou non codable est écarté à la
+   LECTURE, avant les quotas (`exclure_dp_interdits`) — le catalogue et le tirable restent intacts, l'exclusion est comptée ;
+4. **au contrôle du livrable** (`controle_kit`, section 5c du rapport) : DP, DAS et « tokens non-code » hors kit sont
+   comptés au total des anomalies et chiffrés par code.
+
+Conséquence assumée (décision utilisateur du 2026-12-03) : un code hors kit **porté par la graine** d'un profil long
+n'est pas retiré — la graine fait partie de l'identité du profil. Il apparaît au livrable, et le contrôle le compte en
+le marquant « porté par la graine ». La provenance du kit (`millesime_kit`, `version_livraison`) est une clé du magasin
+des références : changer de kit met les références filtrées « en écart » (`FORCER_REFS`) ; sans kit, les étapes
+s'arrêtent sur un message qui renvoie au chunk `importer_codes_kit`.
+
+**Le mot « NA » dans les diagnostics.** Un profil à graine vide arrive du catalogue avec le texte `"NA"` ; l'assemblage
+des DAS le recopiait comme un code. Il est désormais écarté au moment du collage (`nettoyer_tokens_das`), dans les deux
+branches, au tirage comme à l'adoption ; la colonne `graine` et le catalogue restent tels quels.
+
+### 5g. L'adoption rejoue l'habillage
+
+L'adoption d'une campagne historique (§K) ne re-tire rien, mais elle recopiait aussi l'**habillage** de l'ancien corpus —
+avec ses défauts : plusieurs tenues administratives par scénario, des durées et des modes vides, des durées inférieures
+à 3 nuits chez des longs. Or l'habillage est précisément la couche rejouable (§5e). `etape_adopter_campagne` retire donc
+les colonnes d'habillage, ramène le corpus à une ligne par `id_scenario`, rejoue l'habillage courant
+(`rehabiller_longs_adoptes` : photographie pondérée, périmètre de durée, repli hiérarchique, `NB_VARIANTES_ADMIN_LONGS`)
+et recalcule DPEC / TPEC avec la durée re-tirée. Les DAS, les graines, `id_profil`, `id_scenario`, `hash_das` et le
+registre sont inchangés ; les courts historiques sont adoptés tels quels. Les contrôles sont ceux de la finalisation
+(zéro NA d'habillage, lignes = scénarios × N, durées du périmètre, distribution du repli), écrits dans
+`rapport_adoption_<C>.txt` ; les contrôles du kit y figurent à titre **informatif** (corpus historique).
+
 ## 9. Chronologie des chantiers (pour lire le journal)
 
 1. v8 fusionné (courts + longs, 14 corrections des v7) → 2. une ligne par
@@ -628,7 +682,9 @@ recyclage) → 12. packaging GitHub + mode démo → 13. notebook campagnes, con
 locale, démo dans les notebooks → 14. correctifs post-contrôle (lecture robuste,
 parité courts) → 15. livrable unique, nommage, arborescence par étapes → 16. trois
 niveaux de paramètres, préfixe `k` → 17. courts en campagnes + habillage robuste →
-18. notebooks par parcours utilisateur (trois notebooks, registre dans le fil, outil d'oubli).
+18. notebooks par parcours utilisateur (trois notebooks, registre dans le fil, outil d'oubli) →
+19. `type_unite` côté courts, via l'habillage → 20. doctrine kit courant (référence importée `ref_codes_kit`) + adoption
+réparée (re-habillage des longs).
 Chaque chantier = une section du journal, avec ses questions.
 
 ### I. Livrable unique, nommage, arborescence par étapes

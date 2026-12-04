@@ -141,7 +141,9 @@ d'environnement `SCENARIOS_PMSI_PATH` pour la seule racine) — `config.R` ne po
 les défauts, la campagne s'ouvre depuis `02_campagne.Rmd` (`campagne.R`, chunk `ouvrir_campagne`) —
 puis dérouler `01_preparation_donnees.Rmd` (préparer les données : partiels, références, catalogue ; l'étude
 de périmètre — apport de chaque année / catégorie d'établissements — s'y lit au chunk `apports`), puis
-`02_campagne.Rmd` à chaque campagne ; [RUN.md](RUN.md) en est la référence texte. Prérequis non distribués ici :
+`02_campagne.Rmd` à chaque campagne ; [RUN.md](RUN.md) en est la référence texte. Avant la première extraction, importer
+le kit ATIH courant (`03_outils_maintenance.Rmd`, chunk `importer_codes_kit` : le `codes.csv` de la livraison `recode-icd`,
+non versionné ici) — plus aucun code hors kit n'entre dans les campagnes nouvelles. Prérequis non distribués ici :
 le paquet `pRatihque` (ATIH), et les référentiels externes attendus par
 `referentiels.R` (table CIM-10 avec libellés, caractérisation
 aigu/chronique des codes) ; `referentiels/codes_diabete.yaml` (doctrine diabète,

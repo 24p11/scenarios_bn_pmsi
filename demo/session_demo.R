@@ -9,7 +9,10 @@
 #   - pose la base demo/base_demo.sqlite (créée si absente, générateur demo/generateur_donnees_fictives.R) ;
 #   - copie le code dans demo/resultats/projet_demo/ avec les stubs utils/referentiels ;
 #   - écrit la surcharge du profil « démo » (demo/resultats/surcharge_demo.R) et pose les variables
-#     d'environnement SCENARIOS_PMSI_PATH / _PROFIL = production / _SURCHARGE / _DEMO = 1.
+#     d'environnement SCENARIOS_PMSI_PATH / _PROFIL = production / _SURCHARGE / _DEMO = 1 ;
+#   - écrit le kit ATIH FIXTURE (demo/resultats/kit_fixture/codes.csv, générateur) et pose SCENARIOS_PMSI_KIT_CSV : etape_refs
+#     l'importe automatiquement (référence importée ref_codes_kit, doctrine kit courant).
+# GARDE : refuse de s'exécuter si config_locale.R existe à la racine du dépôt (poste réel : mode démo réservé aux tests).
 # Ne vide PAS demo/resultats/ (les notebooks s'enchaînent) sauf SCENARIOS_PMSI_DEMO_RAZ=1 (lancer_demo.R).
 # Campagne : SCENARIOS_PMSI_DEMO_CAMPAGNE (défaut "DEMO"). Résultat : liste DEMO (racine, base, dossier, projet).
 ###############################################################################
@@ -27,6 +30,7 @@ local({
   if(!requireNamespace("openssl", quietly = TRUE) && !requireNamespace("digest", quietly = TRUE)) stop("Paquet manquant : openssl ou digest (identifiants sha256)")
   for(loc in c("fr_FR.UTF-8", "en_US.UTF-8", "C.UTF-8")) if(!is.na(suppressWarnings(Sys.setlocale("LC_CTYPE", loc))) && Sys.getlocale("LC_CTYPE") == loc) break
   source(file.path(racine, "demo", "mock_pratihque.R"), local = TRUE)
+  refuser_poste_reel(racine)   # config_locale.R à la racine = poste réel : le mode démo s'arrête ici, avant tout effet
   base_demo <- file.path(racine, "demo", "base_demo.sqlite")
   if(!file.exists(base_demo)){
     cat("Base démo absente : création de ", base_demo, " (4000 séjours × 3 millésimes, graine fixe)\n", sep = "")
@@ -44,6 +48,10 @@ local({
   if(nzchar(Sys.getenv("SCENARIOS_PMSI_DEMO_RAZ")) && dir.exists(dossier_res)){ cat("demo/resultats/ existant vidé (SCENARIOS_PMSI_DEMO_RAZ)\n"); unlink(dossier_res, recursive = TRUE) }
   if(!dir.exists(dossier_res)) dir.create(dossier_res, recursive = TRUE)
   proj <- creer_projet_stub("projet_demo", racine, dossier = dossier_res)
+  # Kit ATIH FIXTURE (doctrine kit courant) : le vrai codes.csv n'est pas versionné ; le générateur écrit un kit réduit aux codes
+  # fictifs (variante "reduit" : collisions du kit 2025 reproduites), importé automatiquement par etape_refs (SCENARIOS_PMSI_KIT_CSV).
+  if(!exists("generer_kit_fixture", inherits = FALSE)) source(file.path(racine, "demo", "generateur_donnees_fictives.R"), local = TRUE)
+  f_kit <- file.path(dossier_res, "kit_fixture", "codes.csv"); generer_kit_fixture(f_kit, "reduit")
   campagne <- Sys.getenv("SCENARIOS_PMSI_DEMO_CAMPAGNE", unset = "DEMO")
   f_surcharge <- file.path(dossier_res, "surcharge_demo.R")
   writeLines(c(
@@ -56,7 +64,7 @@ local({
     "PAIRES_RECOUVREMENT <- list(c('CHR/U', " %+% min(annees_base) %+% ", " %+% max(annees_base) %+% "))",
     "PATH_RESULTS <- '" %+% dossier_res %+% "/'   # arborescence par étapes sous demo/resultats/ (00_partiels ... production/60_export_final)"),
     f_surcharge)
-  Sys.setenv(SCENARIOS_PMSI_PATH = proj, SCENARIOS_PMSI_PROFIL = "production", SCENARIOS_PMSI_SURCHARGE = f_surcharge, SCENARIOS_PMSI_DEMO = "1")
+  Sys.setenv(SCENARIOS_PMSI_PATH = proj, SCENARIOS_PMSI_PROFIL = "production", SCENARIOS_PMSI_SURCHARGE = f_surcharge, SCENARIOS_PMSI_DEMO = "1", SCENARIOS_PMSI_KIT_CSV = f_kit)
   cat("\n#### MODE DÉMO scenarios_bn_pmsi — base ", base_demo, " ; millésimes 20", paste(annees_base, collapse = ", 20"), " ; campagne ", campagne,
       "\n#### sorties : ", dossier_res, " ; projet (copie + stubs) : ", proj, "\n#### Données FICTIVES et ALÉATOIRES : aucune validité épidémiologique.\n\n", sep = "")
   assign("DEMO", list(racine = racine, base = base_demo, dossier = dossier_res, projet = proj, surcharge = f_surcharge, campagne = campagne, annees = annees_base), envir = globalenv())
