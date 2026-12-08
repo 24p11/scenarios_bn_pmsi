@@ -1675,10 +1675,12 @@ lire_si_present <- function(chemin, produit_par = "l'étape amont", mode = "auto
 # courante lui est comparée : divergence -> stop nommant les clés en écart et les issues. Les partiels gardent leurs
 # clés bloquantes historiques ; les références les 6 clés de l'ancienne condition Q13.
 CLES_KIT <- c("millesime_kit", "version_livraison")   # provenance de la référence importée ref_codes_kit (lues dans son méta, pas dans la config)
+CLE_CODES_DIABETE <- "empreinte_codes_diabete"       # empreinte de referentiels/codes_diabete.yaml (empreinte_codes_diab, §28) : ses astérisques sont exclus des références de DAS à l'extraction
 CLES_MAGASINS <- list(
   partiels   = c("K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS"),
   references = c("AN_REF", "ANS_COURTS", "SEUIL_REF_DAS", "SEUIL_REF_IMPRECIS", "SEUIL_REF_PAIRES", "CONVERSION_E669", "BARE_E669_DEFAUT", "CLES_ADMIN_LONGS", "DUREE_LONGS", "DUREE_COURTS", "COLS_ADMIN_COURTS",   # COLS_ADMIN_COURTS : photographie courts AVEC type_unite (§26)
-                 CLES_KIT),   # doctrine kit (§27) : millesime_kit + version_livraison de ref_codes_kit — un changement de kit met les références FILTRÉES en écart -> FORCER_REFS
+                 CLES_KIT,    # doctrine kit (§27) : millesime_kit + version_livraison de ref_codes_kit — un changement de kit met les références FILTRÉES en écart -> FORCER_REFS
+                 CLE_CODES_DIABETE),   # §28 : un codes_diabete.yaml modifié (ex. M1426 / M1427 / M1467 -> M142 / M146) met les références en écart -> FORCER_REFS
   catalogue  = c("ANS_HISTORIQUE", "TYPES_ETBS_LONGS", "SEUIL_PIVOT", "CONVERSION_E669", "BARE_E669_DEFAUT", "K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS"),
   courts     = c("ANS_COURTS", "SEUIL_PIVOT", "DUREE_COURTS", "PIVOTS_COURTS", "CONVERSION_E669", "BARE_E669_DEFAUT"))   # 30_courts = le TIRABLE (pivots), plus le tirage
 DRAPEAUX_MAGASINS <- c(partiels = "FORCER_PARTIELS", references = "FORCER_REFS", catalogue = "FORCER_CATALOGUE", courts = "FORCER_COURTS")
@@ -2242,6 +2244,90 @@ ligne_controle_kit <- function(nom, ck, informatif = FALSE){
 }
 meta_controle_kit <- function(ck, n_max = 50) list(dp_hors_kit = ck$dp_hors_kit, das_hors_kit = ck$das_hors_kit, das_hors_kit_graine = ck$das_hors_kit_graine, tokens_non_code = ck$tokens_non_code,
   par_code = if(nrow(ck$par_code) == 0) list() else lapply(seq_len(min(nrow(ck$par_code), n_max)), function(i) as.list(ck$par_code[i, ])))
+
+# --- M7. Adoption : REPLI des DAS hors kit vers l'ancêtre codable (micro-lot « repli des codes hors kit », journal §28) ---
+# Doctrine « livrable au kit, hash au tiré » : le filtre des références (M2) ne protège que les tirages FUTURS ; un corpus
+# adopté porte encore les DAS tirés avant la doctrine kit (C1 : M1426 / M1427 / M1467, supprimés du kit 2025). À l'adoption,
+# tout DAS absent du kit, non codable ou interdit en DAS est REMPLACÉ par son ancêtre codable le plus proche — troncature
+# successive du code (un caractère à la fois, jusqu'à la catégorie à 3 caractères) jusqu'à un code admis en DAS (codable_mco et
+# non interdit_das : l'ensemble das_ok de l'index ; la même relation que descendants_codables de recode-icd, lue du fils vers
+# le père). hash_das, id_profil, id_scenario, variante, graine et registre ne sont JAMAIS recalculés : ils portent sur les DAS
+# tels que tirés (même doctrine que le token « NA », M4). Le DP n'est pas substitué (c'est un pivot : l'identité du profil).
+ancetre_codable_kit <- function(codes, ik, longueur_min = 3L){
+  p <- as.character(codes); r <- rep(NA_character_, length(p))
+  actif <- !is.na(p) & nchar(p) > longueur_min
+  while(any(actif)){
+    p[actif] <- substr(p[actif], 1L, nchar(p[actif]) - 1L)
+    trouve <- actif & p %in% ik$das_ok
+    r[trouve] <- p[trouve]
+    actif <- actif & !trouve & nchar(p) > longueur_min
+  }
+  r
+}
+# replier_das_kit(x, ik) : x = diagnostic_associes collés (tokens « NA » déjà retirés). Par ligne, dans l'ordre des tokens :
+#   - ancêtre codable absent de la liste      -> le code est REMPLACÉ à sa place (ordre conservé) ;
+#   - ancêtre codable déjà dans la liste      -> DÉDUP : le code disparaît (le père y est déjà — ou vient d'y entrer par un
+#                                                repli précédent de la même ligne : M1426 M1427 -> M142 une seule fois) ;
+#   - aucun ancêtre codable                   -> le code est RETIRÉ, compté à part.
+# Les tokens qui ne sont pas des codes (motif) ne sont pas touchés : ils relèvent du contrôle « tokens non-code ».
+# Retourne list(das, table = tibble(code, repli, motif, n_remplaces, n_dedupliques, n_retires), n_remplaces, n_dedupliques,
+# n_retires, lignes_modifiees).
+replier_das_kit <- function(x, ik, motif = MOTIF_CODE_DAS){
+  vide <- tibble::tibble(code = character(0), repli = character(0), motif = character(0), n_remplaces = integer(0), n_dedupliques = integer(0), n_retires = integer(0))
+  res <- list(das = as.character(x), table = vide, n_remplaces = 0L, n_dedupliques = 0L, n_retires = 0L, lignes_modifiees = 0L)
+  if(length(x) == 0) return(res)
+  das <- split_das(x); tok <- unlist(das, use.names = FALSE)
+  if(length(tok) == 0) return(res)
+  ligne <- rep(seq_along(das), lengths(das))
+  hors <- grepl(motif, tok) & !tok %in% ik$das_ok
+  if(!any(hors)) return(res)
+  u <- unique(tok[hors]); anc <- stats::setNames(ancetre_codable_kit(u, ik), u)
+  lignes <- unique(ligne[hors]); jr <- vector("list", length(lignes))
+  for(k in seq_along(lignes)){
+    v <- das[[lignes[k]]]; garde <- rep(TRUE, length(v)); pos <- which(v %in% u); sort_ <- character(length(pos)); code0 <- v[pos]
+    for(q in seq_along(pos)){
+      j <- pos[q]; a <- anc[[v[j]]]
+      if(is.na(a)){ garde[j] <- FALSE; sort_[q] <- "retire" }
+      else if(a %in% v[garde & seq_along(v) != j]){ garde[j] <- FALSE; sort_[q] <- "deduplique" }
+      else { v[j] <- a; sort_[q] <- "remplace" }
+    }
+    res$das[lignes[k]] <- paste(v[garde], collapse = " ")
+    jr[[k]] <- tibble::tibble(code = code0, repli = unname(anc[code0]), sort = sort_)
+  }
+  jr <- dplyr::bind_rows(jr)
+  res$table <- jr |> dplyr::summarise(n_remplaces = sum(sort == "remplace"), n_dedupliques = sum(sort == "deduplique"), n_retires = sum(sort == "retire"), .by = c(code, repli)) |>
+    dplyr::mutate(motif = motif_das_kit(code, ik)) |> dplyr::arrange(dplyr::desc(n_remplaces + n_dedupliques + n_retires), code) |>
+    dplyr::select(code, repli, motif, n_remplaces, n_dedupliques, n_retires)
+  res$n_remplaces <- as.integer(sum(res$table$n_remplaces)); res$n_dedupliques <- as.integer(sum(res$table$n_dedupliques)); res$n_retires <- as.integer(sum(res$table$n_retires))
+  res$lignes_modifiees <- length(lignes)
+  res
+}
+# Compte rendu d'un repli : lignes du rapport d'adoption (une ligne de synthèse + la table code -> repli) et entrée du méta.
+lignes_repli_das <- function(nom, rp, n_max = 200){
+  c(sprintf("%-16s DAS hors kit repliés : remplacés par l'ancêtre codable = %d ; dédupliqués (ancêtre déjà dans la liste) = %d ; retirés faute d'ancêtre codable = %d ; lignes modifiées = %d",
+            nom, rp$n_remplaces, rp$n_dedupliques, rp$n_retires, rp$lignes_modifiees),
+    if(nrow(rp$table) > 0) sprintf("   %-8s -> %-8s (%s) : remplacés = %d ; dédupliqués = %d ; retirés = %d", utils::head(rp$table$code, n_max), ifelse(is.na(utils::head(rp$table$repli, n_max)), "(aucun)", utils::head(rp$table$repli, n_max)),
+                                   utils::head(rp$table$motif, n_max), utils::head(rp$table$n_remplaces, n_max), utils::head(rp$table$n_dedupliques, n_max), utils::head(rp$table$n_retires, n_max)),
+    if(nrow(rp$table) > n_max) sprintf("   … (%d codes de plus)", nrow(rp$table) - n_max))
+}
+meta_repli_das <- function(rp, n_max = 200) list(n_remplaces = rp$n_remplaces, n_dedupliques = rp$n_dedupliques, n_retires = rp$n_retires, lignes_modifiees = as.integer(rp$lignes_modifiees),
+  table = if(nrow(rp$table) == 0) list() else lapply(seq_len(min(nrow(rp$table), n_max)), function(i) as.list(rp$table[i, ])))
+# nb_das du livrable adopté : le nombre de DAS de la liste LIVRÉE (après retrait des tokens « NA » et repli). Colonne absente ->
+# rien. Retourne list(df, n_modifiees).
+recalculer_nb_das <- function(df){
+  if(!"nb_das" %in% names(df) || !"diagnostic_associes" %in% names(df)) return(list(df = df, n_modifiees = 0L))
+  nv <- lengths(split_das(df$diagnostic_associes)); av <- suppressWarnings(as.integer(df$nb_das))
+  n <- as.integer(sum(is.na(av) | av != nv))
+  df$nb_das <- if(is.integer(df$nb_das)) as.integer(nv) else methods::as(nv, class(df$nb_das)[1])
+  list(df = df, n_modifiees = n)
+}
+# Empreinte des codes de doctrine du diabète (codes_diabete.yaml lu par lire_codes_diabete : couples chemin / code) — clé du
+# magasin des références (CLES_MAGASINS$references) : les astérisques du yaml sont EXCLUS des références de DAS à
+# l'extraction (ils n'entrent que par leur axe, avec leur dague) ; un yaml modifié met donc 10_references en écart -> FORCER_REFS.
+empreinte_codes_diab <- function(codes_diab){
+  if(is.null(codes_diab) || !all(c("code", "chemin") %in% names(codes_diab))) return(NULL)
+  substr(sha256_vec(paste(sort(paste(as.character(codes_diab$chemin), as.character(codes_diab$code), sep = "|"), method = "radix"), collapse = "\n")), 1, 16)
+}
 
 # --- M6. Adoption : RE-HABILLAGE des longs (défaut confirmé sur pièces : l'adoption reproduisait l'habillage de l'ancien corpus) ---
 # L'habillage est la couche REJOUABLE (doctrine existante) : depuis l'ancien corpus préparé (preparer_longs_adoptes : ids, hash,

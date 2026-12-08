@@ -2702,3 +2702,182 @@ E660x pourvus par les références : E6600 seul ; livrable K1 : `TOTAL anomalies
   futur chantier sur le générateur introduise un code rare (au prix de la régénération des fixtures) ?
 - **Q112** — La variante « collisions » du kit fixture (composition d'origine, pour les tests unitaires) : acceptable, ou
   préférez-vous une seule variante réduite et des assertions unitaires réécrites sur la liste allégée ?
+
+---
+
+## 28. Micro-lot « repli des codes hors kit : yaml diabète + adoption »
+
+**Constat inter-projets (recode-icd, 2026-12-08), vérifié sur pièces par l'utilisateur.** Les codes M1426 / M1427 / M1467
+(supprimés du kit 2025) sont encore DANS le livrable C1 adopté (6 970 DAS) : le filtre des références (§27.3) ne protège
+que les tirages FUTURS, pas un corpus déjà tiré. Ils figurent AUSSI dans `referentiels/codes_diabete.yaml` (axe
+arthropathie, astérisques de la complication 6), où le filtre du kit les neutralise — au prix d'une amputation
+silencieuse de l'axe : zéro candidat après filtre, donc une dague E1x.6 tirée SANS astérisque. Leurs pères sont codables
+au kit 2025 (M142, M146). **Décision : repli vers le père codable, partout.** Commit de base : `cd81cad`.
+
+Vérifié de mon côté dans le `codes.csv` de la livraison recode-icd `0715ee4` (kit 2025, 42 897 codes) : M14 = père
+interdit ; M142 « Arthropathie diabétique (E10-E14 avec le quatrième chiffre .6) » et M146 « Arthropathie neuropathique »
+= codables, admis en DAS ; M1426 / M1427 / M1467 = absents. Paires dague / astérisque (`dagger_asterisk.csv` de
+recode-icd) : E10.6† / E11.6† + M14.2* et + M14.6*, niveau `independent` — cohérent.
+
+### 28.1 Yaml diabète : l'axe arthropathie ré-exprimé en codes du kit (§1 du brief)
+
+- `referentiels/codes_diabete.yaml`, `axes_complications/autres_precisees/asterisques_obligatoires` : M1427 et M1426 →
+  **M142** (UNE entrée, dédup ; `poids_suggere: dominant` conservé) ; M1467 → **M146**. Version du fichier portée à
+  `2026-12-08` (en-tête et `meta.version`) ; un commentaire renvoie à la garde permanente. Fin de fichier : saut de ligne
+  final ajouté (il manquait ; `readLines` avertissait).
+- **Balayage du reste du yaml contre le kit réel** (81 codes distincts après correction, normalisés à la forme du kit) :
+  77 admis en DAS ; **4 hors kit, tous des satellites de l'axe vasculaire périphérique : I70200, I70201, I70210, I70211**
+  (absents du kit ; ancêtres codables I7020 et I7021). Signalés, NON corrigés → **Q113**. Aucun candidat DP de la section
+  `evenements_aigus` n'est interdit en DP.
+- **Garde permanente** (`tests/test_helpers.R`) : le vrai yaml, lu par le vrai lecteur (`lire_codes_diabete` de `utils.R`,
+  seule définition évaluée), est validé code à code contre le **kit fixture « diabete »** — nouvelle variante de
+  `generer_kit_fixture`, réduite à `CODES_DIABETE_KIT` (constante de `demo/generateur_donnees_fictives.R` : les 77 codes
+  du yaml admis en DAS au kit 2025, tenue à la main, indépendante du yaml). Un code du yaml hors de cette liste fait rougir
+  la suite ; les 4 satellites de Q113 sont des exceptions NOMMÉES dans le test (liste à vider quand Q113 sera tranchée :
+  le test exige que l'ensemble des codes hors kit soit EXACTEMENT cette liste). → **Q117** sur la forme de la garde.
+- **Test « l'axe arthropathie présent après filtre »** : après `filtrer_codes_diab_kit`, les candidats de la complication 6
+  sont {M142, M146} ; chacun des 5 axes à astérisque garde au moins un candidat ; avec les anciens codes, zéro candidat (il
+  avait disparu). De bout en bout : `filtrer_comp_diabete_kit` garde les lignes de complication 6 de `ref_comp_diabete`, et
+  `get_codes_diabete_from_neo(…, comp_forcee = "6")` rend la paire E1160† + M142* / M146*.
+- **Régénération des références imposée par le méta.** Les astérisques du yaml ne servent pas qu'au tirage : ils sont
+  EXCLUS des références de DAS à l'extraction (`ref_das_aigu`, `ref_das_chronique` : un astérisque n'entre dans un scénario
+  que par son axe, avec sa dague). Changer le yaml change donc ces références (M142 / M146 désormais exclus des DAS
+  libres ; M1426 / M1427 / M1467 ne le sont plus — sans effet, le filtre du kit les retire). Rien ne l'imposait : nouvelle
+  clé du magasin `10_references`, **`empreinte_codes_diabete`** (`empreinte_codes_diab` : sha256 tronqué des couples
+  chemin / code de `codes_diab`, ordre indifférent ; `CLE_CODES_DIABETE` dans `CLES_MAGASINS$references`, posée par
+  `config_magasins()`). Un yaml modifié — ou un magasin antérieur à la clé — met `10_references` en écart : les gardes
+  s'arrêtent et renvoient à `FORCER_REFS <- TRUE` (`indications_ecart_refs` : indication propre au yaml, à côté de celle du
+  kit). → **Q115** (lecture du brief, et conséquence sur la ré-adoption).
+
+### 28.2 Adoption : repli des DAS hors kit dans le livrable (§2 du brief)
+
+- `helpers.R`, section M7 : `ancetre_codable_kit(codes, ik)` — troncature successive (un caractère à la fois, jusqu'à la
+  catégorie à 3 caractères) jusqu'à un code admis en DAS (`das_ok` de l'index : codable_mco et non interdit_das ; la relation
+  `descendants_codables` de recode-icd lue du fils vers le père) ; jamais le code lui-même ; `NA` faute d'ancêtre.
+  `replier_das_kit(x, ik)` — par ligne, dans l'ordre des tokens : ancêtre absent de la liste → code REMPLACÉ à sa place ;
+  ancêtre déjà dans la liste (ou entré par un repli précédent de la même ligne) → DÉDUP ; aucun ancêtre → RETIRÉ, compté à
+  part. Rend la liste repliée, la table `code → repli` (motif, n remplacés, n dédupliqués, n retirés) et les totaux.
+  `recalculer_nb_das`, `lignes_repli_das`, `meta_repli_das`.
+- `etape_adopter_campagne` : le repli est appliqué aux `diagnostic_associes` des DEUX branches, APRÈS le retrait des tokens
+  « NA » ; `nb_das` recalculé sur la liste livrée. **`hash_das` INCHANGÉ** : calculé avant (par `preparer_longs_adoptes` /
+  `preparer_courts_adoptes`), il porte sur les DAS tels que tirés — c'est la valeur du registre (doctrine du token « NA »
+  étendue : « livrable au kit, hash au tiré »). `id_profil`, `id_scenario`, `variante`, colonne `graine`, registre :
+  intouchés (le registre est écrit depuis les préparateurs, avant le repli).
+- **Le DP n'est PAS substitué** (c'est un pivot : l'identité du profil). Les DP interdits du corpus adopté (C1 : 313 lignes
+  I69x / T918) restent chiffrés en INFORMATIF ; leur sort est une décision aval.
+- **Rapport d'adoption, section D** (réécrite) : table des replis par branche, `nb_das` recalculé, contrôles APRÈS repli,
+  ligne « zéro DAS hors kit après repli : VERT » ; au total : « TOTAL anomalies (DAS hors kit après repli) = 0 » (nouveau,
+  un vrai contrôle) et « doctrine kit — DP hors kit et tokens non-code (informatif, non compté) = n ».
+- **Méta du livrable adopté** : `repli_das` (règle, table et comptes par branche, `nb_das_recalcule`) ; `doctrine_kit`
+  porte `das_au_kit`, `das_hors_kit_apres_repli`, `dp_informatif` (la clé `informatif` disparaît : seul le DP l'est
+  encore) ; notes `hash_das` et `note` mises à jour. Dictionnaire des colonnes (`colonnes`, `types`, `familles_colonnes`,
+  `notes_familles`) : inchangé.
+
+### 28.3 Écarts et effets de bord
+
+- **Le test demandé « axe arthropathie présent dans `ref_comp_diabete` après filtre »** : `ref_comp_diabete` ne porte que
+  le 4e caractère (la complication) ; l'astérisque de l'axe vit dans `codes_diab` (le yaml), filtré au chargement du
+  contexte. C'est là que l'axe disparaissait. Le test couvre les deux (lignes de complication 6 de `ref_comp_diabete`
+  conservées ET astérisque présent au tirage).
+- **Tests et démo n'utilisent pas le vrai yaml** : leur `codes_diab` est un stub (`demo/mock_pratihque.R`), qui portait déjà
+  M142. Aucun tirage de test ne change : **l'empreinte canonique de la branche longs (`a54029641743361a`) est inchangée
+  par construction**, comme les valeurs figées des recettes `id_v1` / `id_courts_v1`.
+- **Répartition M142 / M146** : le tirage de l'astérisque est UNIFORME sur les candidats de l'axe (`poids_suggere` est un
+  placeholder du yaml, jamais lu par le code). Avec trois entrées, « arthropathie diabétique » pesait 2/3 et Charcot 1/3 ;
+  avec deux, 1/2 – 1/2. → **Q118**.
+- **`nb_das` recalculé sur TOUTES les lignes** du livrable adopté (définition unique : le nombre de DAS de la liste
+  livrée), pas seulement sur les lignes repliées : une ligne dont seul le token « NA » avait été retiré (§27.6) voit donc
+  aussi son `nb_das` corrigé. Le nombre de lignes modifiées est imprimé et consigné au méta.
+- **Tokens non-code** : non touchés par le repli (ils relèvent du contrôle « tokens non-code », resté informatif). **Code
+  codable mais interdit en DAS** : traité comme les autres (ancêtre admis en DAS, sinon retiré) ; sans cas au kit 2025, où
+  `codable_mco = false ⇔ interdit_das = true` (§27.1).
+- **Comptes en occurrences de LIGNES du livrable** (un scénario court historique à 2 tenues compte 2).
+- **Clé `doctrine_kit$informatif` du méta d'adoption supprimée** (remplacée par `dp_informatif` + `das_au_kit`) : aucun
+  lecteur dans le dépôt hors le test, mis à jour.
+- **Magasin de références réorganisé (test de la chaîne)** : des références reprises de l'ancienne arborescence n'ont pas la
+  clé `empreinte_codes_diabete` ; elles sont donc en écart dès la réorganisation (et non plus seulement à l'import du kit).
+  C'est le comportement voulu pour un magasin antérieur ; l'assertion « après réorganisation … aucune garde en écart »
+  devient « seule garde en écart : les références, sur cette clé », et le test qui déclarait les clés du kit au méta
+  réorganisé y déclare aussi l'empreinte (ce que `FORCER_REFS` ferait).
+- **Catalogue et partiels NON touchés** : voir **Q114** (les astérisques du yaml filtrent aussi les graines à
+  l'extraction ; aucune clé ajoutée à ces magasins, aucun identifiant ne bouge).
+- Documentation alignée au-delà de la VISITE_GUIDEE citée au brief : la description de l'adoption dans `RUN.md` (tableau
+  des étapes, outils d'exception) et dans la prose et les commentaires du chunk `adoption` de `03_outils_maintenance.Rmd`
+  (aucune ligne de code de notebook modifiée).
+
+### 28.4 Documentation
+
+`VISITE_GUIDEE.md` : § identifiants (`hash_das_de` : doctrine « livrable au kit, hash au tiré ») ; §5f (clé
+`empreinte_codes_diabete`, garde du yaml, paragraphe « Le repli des DAS hors kit à l'adoption ») ; §5g (adoption : DAS
+livrés au kit, contrôle DAS vert, DP informatif) ; chronologie (21). `RUN.md`, `03_outils_maintenance.Rmd` : cf. 28.3.
+
+### 28.5 Tests
+
+- `tests/test_helpers.R` (+9) : garde permanente du yaml ; axe arthropathie exprimé en codes du kit ; axe présent après
+  filtre, de bout en bout ; `empreinte_codes_diab` et clé du magasin ; `ancetre_codable_kit` ; `replier_das_kit` (remplacé /
+  dédup / retiré, table) ; zéro DAS hors kit après repli, idempotence, kit neutre ; « hash au tiré » et `nb_das` ; compte
+  rendu (rapport, méta).
+- `tests/test_chaines_sqlite.R` (+6, 3 modifiées — dont les deux de la réorganisation, cf. 28.3) : adoption `C0k` de corpus FABRIQUÉS (copies des sources de `C0r` portant
+  M1427 à père codable, « M142 M1426 » père déjà présent, « M1426 M1427 », Z9999 sans ancêtre ; un scénario court de chaque
+  genre) — DAS repliés ; table des replis au méta et au rapport (longs : 4 remplacés, 3 dédupliqués, 2 retirés sur 8
+  lignes) ; `hash_das` inchangé bit à bit, identifiants et graines intouchés ; registre == recette pure sur les DAS tels que
+  tirés ; zéro DAS hors kit (`controle_kit` sur le livrable, méta, rapport), DP non substitué, `nb_das` recalculé ;
+  idempotence, et `C0r` (sans DAS hors kit) : table vide. Assertion « adoption réparée : contrôles du kit » adaptée à la
+  section D réécrite et aux clés `dp_informatif` / `das_au_kit`.
+
+### 28.6 Vérifications
+
+Base verte avant (`cd81cad`, 2026-12-08) : helpers 404 / 401, SQLite 220 / 220.
+
+| Passe | Résultat |
+|---|---|
+| `tests/test_helpers.R` avec / sans arrow | **413 / 410** (+9) |
+| `tests/test_chaines_sqlite.R` avec / sans arrow | **226 / 226** (+6 ; empreinte longs C2 = `a54029641743361a` inchangée dans les deux modes ; empreintes catalogue / `id_profil` / tirable courts / identifiants courts == valeurs figées) |
+| `demo/creer_base_demo.R` + `demo/lancer_demo.R` avec / sans arrow | verts : 278 longs, 1 833 courts (2 111 lignes), `TOTAL anomalies = 0` — inchangé |
+| `01_preparation_donnees.Rmd` (`--raz`) puis `02_campagne.Rmd` en mode démo, avec / sans arrow | verts, de haut en bas (11 chunks / 1 sauté ; 14 / 1), `TOTAL anomalies = 0` |
+
+Volumes de la démo inchangés (exclusions des références : I500, E6602, E1198 ; 284 profils exclus pour DP interdit, 88 pour
+graine hors kit ; courts : 29). La démo n'adopte aucune campagne : le repli n'y est pas exercé (il l'est par la chaîne SQLite,
+adoption `C0k`).
+
+`tests/ancien_20260914/` : intact. Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test : intactes. Base fictive et
+variantes existantes du kit fixture (`reduit`, `neutre`, `collisions`) : non modifiées.
+
+### 28.7 Questions (aucune action non autorisée)
+
+- **Q113** — Quatre satellites de l'axe vasculaire périphérique du yaml sont absents du kit 2025 : **I70200, I70201,
+  I70210, I70211** (ancêtres codables : I7020 « sans gangrène », I7021 « avec gangrène »). Ils ne fournissent aucun code
+  aux scénarios, mais servent à deux endroits : ils sont exclus de `ref_das_aigu` à l'extraction, et leur présence dans un
+  séjour force la complication « 7 » du diabète. Écrits sous une forme que le kit ne connaît pas, ils ne reconnaissent
+  plus rien sur les données codées au kit courant. Repli vers I7020 / I7021 (deux entrées, comme pour M142), ou autre
+  décision ? Non corrigé ; exceptions nommées dans la garde permanente.
+- **Q114** — Les astérisques du yaml filtrent aussi les **graines** à l'extraction des partiels (`prep_scenarios2`,
+  `etapes.R` : les DAS astérisques du diabète n'entrent pas dans une graine). Le yaml corrigé y changerait donc la liste
+  (M142 / M146 exclus, M1426 / M1427 / M1467 ne le sont plus) — mais seulement si les partiels étaient ré-extraits. Je n'ai
+  PAS ajouté l'empreinte du yaml aux clés des magasins `00_partiels` et `20_catalogue` : cela imposerait de régénérer le
+  catalogue, donc de faire bouger des `id_profil`. Le catalogue en place reste construit sous l'ancienne liste (une graine
+  peut y porter M142 en DAS libre ; une graine portant M1426 / M1427 / M1467 écarte déjà son profil à la sélection, Q98).
+  Statu quo accepté, ou décision à prendre sur le catalogue ?
+- **Q115** — « Régénération des refs imposée par le méta » : je l'ai lu comme « le méta doit l'imposer » et ajouté la clé
+  `empreinte_codes_diabete` au magasin `10_references`. Conséquence sur le poste réel : le magasin est en écart dès ce
+  commit ; il faut `FORCER_REFS <- TRUE` (extraction, base requise) AVANT toute étape qui garde les références — y compris
+  la ré-adoption de C1, qui lit `ref_v_admin_longs` sous cette garde, bien que cette référence-là ne dépende pas du yaml.
+  Est-ce bien la lecture voulue ? (Variante : ne pas poser de clé, le filtre des astérisques au chargement suffisant pour
+  le tirage — mais M142 resterait tirable en DAS libre depuis `ref_das_chronique` jusqu'à la prochaine régénération.)
+- **Q116** — Au chargement du contexte de tirage, `filtrer_codes_diab_kit` compare au kit les codes du yaml TELS
+  QU'ÉCRITS : les 53 codes écrits avec un point (E78.0, E11.90… — socle, comorbidités, événements aigus, jamais des
+  astérisques) sont donc tous annoncés « astérisque du diabète exclu (hors kit) ». Sans effet sur le tirage (seuls les
+  chemins d'astérisques sont lus, et ils sont écrits sans point), mais le message est faux et bruyant : c'est dans ce bruit
+  que la perte des trois M14 est passée inaperçue. Normaliser les codes (ou limiter le filtre et le message aux
+  astérisques) ? Non modifié.
+- **Q117** — Forme de la garde permanente : le vrai `codes.csv` n'est pas versionné (`.gitignore` : `*.csv`), la garde
+  s'appuie donc sur `CODES_DIABETE_KIT`, liste tenue à la main dans le générateur (vérité du kit 2025, livraison
+  `0715ee4`), à re-vérifier à chaque millésime. Acceptable, ou préférez-vous versionner un extrait du kit réel (les 37
+  catégories du yaml : 477 lignes, données ATIH publiques) ?
+- **Q118** — Répartition des astérisques de l'axe arthropathie : uniforme sur les candidats, donc 1/2 M142 – 1/2 M146
+  depuis la fusion des deux entrées M142 (2/3 – 1/3 avant, si les codes avaient été au kit). Le `poids_suggere: dominant`
+  est conservé au yaml mais n'est lu par aucun code. Laisser uniforme, ou faire lire les poids (chantier à part) ?
+- **Q119** — Ré-adoption de C1 sur le poste réel : non faite ici (ni base ni corpus sur cette machine). Séquence :
+  `FORCER_REFS` (Q115) puis chunk `adoption` de 03 sur les mêmes sources (réécriture idempotente, registre inchangé). Je
+  propose le même régime que Q108 / Q110 : la table des replis du rapport réel (attendu : M1426 / M1427 → M142, M1467 →
+  M146, 6 970 DAS ; tout autre code replié ou RETIRÉ faute d'ancêtre) est examinée ensemble avant de livrer. D'accord ?

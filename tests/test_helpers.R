@@ -1214,4 +1214,61 @@ ok("mode démo : refuser_poste_reel s'arrête si config_locale.R existe à la ra
      sans && err == "poste réel détecté — le mode démo est réservé aux environnements de test ; supprimez config_locale.R si c'est vraiment voulu" && any(grepl("refuser_poste_reel\\(racine\\)", sd)) &&
        grep("refuser_poste_reel\\(racine\\)", sd)[1] < grep("generer_donnees_fictives\\(base_demo\\)", sd)[1] && !file.exists(file.path(racine, "config_locale.R")) })
 
+cat("\n# micro-lot « repli des codes hors kit : yaml diabète + adoption » (journal §28)\n")
+# Le VRAI referentiels/codes_diabete.yaml, lu par le VRAI lecteur (lire_codes_diabete de utils.R, seule définition évaluée : utils.R charge
+# tidyverse et des objets de session), validé contre le kit fixture « diabete » (CODES_DIABETE_KIT : la vérité du kit pour ces codes).
+lire_yaml_diabete <- local({ env <- new.env(); env$str_detect <- stringr::str_detect; env$`%||%` <- function(a, b) if(is.null(a)) b else a
+  for(e in parse(file.path(racine, "utils.R"), keep.source = FALSE)) if(is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("lire_codes_diabete"))) eval(e, env)
+  env$lire_codes_diabete })
+cd_yaml <- lire_yaml_diabete(file.path(racine, "referentiels", "codes_diabete.yaml")); cd_yaml$code <- normaliser_code_kit(cd_yaml$code)   # le yaml porte des codes avec point (E78.0) : forme du kit
+ikd <- indexer_kit(preparer_kit(generer_kit_fixture(file.path(tempdir(), "kit_helpers", "diabete.csv"), "diabete"))$kit)
+YAML_DIABETE_HORS_KIT_EN_QUESTION <- c("I70200", "I70201", "I70210", "I70211")   # Q113 (satellites absents du kit 2025) : signalés, JAMAIS corrigés en silence ; liste à vider quand la question est tranchée
+est_asterisque <- grepl("asterisques_obligatoires", cd_yaml$chemin)
+ok("GARDE PERMANENTE — codes_diabete.yaml contre le kit fixture « diabete » : tout code du yaml est admis en DAS, hors les exceptions NOMMÉES en question (Q113 : 4 satellites I7020x / I7021x) ; aucun astérisque hors kit ; un code supprimé (M1426 / M1427 / M1467) ferait rougir ; kit « diabete » = CODES_DIABETE_KIT, tous codables",
+   nrow(cd_yaml) > 50 && setequal(unique(cd_yaml$code[!das_admis_kit(cd_yaml$code, ikd)]), YAML_DIABETE_HORS_KIT_EN_QUESTION) && all(das_admis_kit(cd_yaml$code[est_asterisque], ikd)) &&
+     !any(c("M1426", "M1427", "M1467") %in% cd_yaml$code) && !any(das_admis_kit(c("M1426", "M1427", "M1467"), ikd)) && setequal(ikd$das_ok, CODES_DIABETE_KIT) && !any(YAML_DIABETE_HORS_KIT_EN_QUESTION %in% CODES_DIABETE_KIT) &&
+     grepl("^fixture-diabete$", ikd$version_livraison))
+ok("yaml diabète : l'axe arthropathie (complication 6) est exprimé en codes du kit — M142 (UNE entrée, poids dominant conservé) et M146 ; les 5 axes à astérisque gardent chacun au moins un candidat après le filtre du kit ; avec les anciens codes (M1426 / M1427 / M1467) l'axe DISPARAISSAIT (zéro candidat)",
+   { y <- yaml::read_yaml(file.path(racine, "referentiels", "codes_diabete.yaml"))$axes_complications$autres_precisees$asterisques_obligatoires
+     fd <- filtrer_codes_diab_kit(cd_yaml, ikd); cand <- function(cdb, c_) cdb$code[grepl(CHEMINS_ASTERISQUES_DIABETE[[c_]], cdb$chemin)]
+     anciens <- tibble::tibble(code = c("M1427", "M1426", "M1467"), chemin = "axes_complications/autres_precisees/asterisques_obligatoires")
+     identical(vapply(y, function(e) e$code, character(1)), c("M142", "M146")) && identical(y[[1]]$poids_suggere, "dominant") && identical(cand(fd$codes_diab, "6"), c("M142", "M146")) &&
+       all(vapply(names(CHEMINS_ASTERISQUES_DIABETE), function(c_) length(cand(fd$codes_diab, c_)) >= 1, logical(1))) && setequal(fd$exclus, YAML_DIABETE_HORS_KIT_EN_QUESTION) &&
+       length(cand(filtrer_codes_diab_kit(anciens, ikd)$codes_diab, "6")) == 0 })
+ok("axe arthropathie PRÉSENT après filtre du kit, de bout en bout : ref_comp_diabete garde ses lignes de complication 6 (codes engendrés E106 / E1160 / E1168 au kit) ET le tirage d'une complication 6 rend la paire dague + astérisque (E1160† + M142* ou M146*) ; avec les anciens codes filtrés : la dague seule, sans astérisque",
+   { rc <- tibble::tibble(cage = "[60-70[", diabete = c("E10", "E11i", "E11ni"), comp = "6", nb = c(3, 4, 5)); fc <- filtrer_comp_diabete_kit(rc, ikd); fd <- filtrer_codes_diab_kit(cd_yaml, ikd)
+     tir <- lapply(1:20, function(i){ set.seed(i); get_codes_diabete_from_neo("E11i", "[60-70[", fc$df, fd$codes_diab, comp_forcee = "6") })
+     vide <- fd$codes_diab[!grepl("autres_precisees", fd$codes_diab$chemin), ]; set.seed(1); seul <- get_codes_diabete_from_neo("E11i", "[60-70[", fc$df, vide, comp_forcee = "6")
+     nrow(fc$df) == 3 && fc$codes_exclus == 0 && all(lengths(tir) == 2) && all(vapply(tir, function(v) v[2], "") == "E1160") && setequal(unique(vapply(tir, function(v) v[1], "")), c("M142", "M146")) && identical(seul, "E1160") })
+ok("empreinte_codes_diab : clé du magasin des références (CLE_CODES_DIABETE dans CLES_MAGASINS$references seulement) ; stable, indifférente à l'ordre, sensible au moindre code ; un yaml modifié met 10_references en écart (FORCER_REFS) ; magasin sans la clé (antérieur) -> en écart aussi",
+   { e1 <- empreinte_codes_diab(cd_yaml); e2 <- empreinte_codes_diab(cd_yaml[rev(seq_len(nrow(cd_yaml))), ]); mod <- cd_yaml; mod$code[mod$code == "M142"] <- "M1427"; e3 <- empreinte_codes_diab(mod)
+     cfg <- valeurs_effectives_config(); cfg[[CLE_CODES_DIABETE]] <- e1; cfg3 <- cfg; cfg3[[CLE_CODES_DIABETE]] <- e3; m <- meta_magasin("references", cfg); f <- tempfile(fileext = ".yaml"); yaml::write_yaml(m, f); rt <- yaml::read_yaml(f)
+     v3 <- verifier_magasin("references", rt, cfg3); v0 <- verifier_magasin("references", meta_magasin("references", valeurs_effectives_config()), cfg)
+     grepl("^[0-9a-f]{16}$", e1) && identical(e1, e2) && !identical(e1, e3) && is.null(empreinte_codes_diab(NULL)) && CLE_CODES_DIABETE %in% CLES_MAGASINS$references && !CLE_CODES_DIABETE %in% unlist(CLES_MAGASINS[c("partiels", "catalogue", "courts")]) &&
+       verifier_magasin("references", rt, cfg)$ok && !v3$ok && identical(v3$differences, CLE_CODES_DIABETE) && grepl("FORCER_REFS", v3$message) && !v0$ok && identical(v0$differences, CLE_CODES_DIABETE) })
+# Repli des DAS hors kit (adoption) — kit « collisions » : M1426 / M1427 absents (père M142 codable), H360 supprimé et I500 père interdit (aucun ancêtre au kit), D649 interdit en DAS seulement
+ok("ancetre_codable_kit : troncature successive jusqu'à un code admis en DAS (M1427, M1426, M14279 -> M142) ; jamais le code lui-même (I5000 -> I500 au kit neutre) ; aucun ancêtre codable -> NA (H360, I500, D649 ; I5000 quand I500 est père interdit ; catégorie nue ; NA)",
+   identical(ancetre_codable_kit(c("M1427", "M1426", "M14279", "H360", "I500", "M14", NA, "I5000"), ikn), c("M142", "M142", "M142", NA, NA, NA, NA, "I500")) &&
+     identical(ancetre_codable_kit(c("I5000", "D649", "M1427"), ik), c(NA, NA, "M142")) && identical(ancetre_codable_kit(character(0), ik), character(0)))
+x_rp <- c("I10 M1427 E785", "M1426 M142 I10", "M1426 M1427", "H360 I10", "I10 E785", NA, "", "ZZ M1427", "D649")
+rp <- replier_das_kit(x_rp, ik); tb <- as.data.frame(rp$table)
+ok("replier_das_kit : DAS supprimé à père codable -> REMPLACÉ à sa place (ordre conservé) ; père déjà dans la liste (ou entré par un repli précédent de la ligne) -> DÉDUP ; aucun ancêtre codable -> RETIRÉ, compté à part ; token non-code, liste vide et NA intouchés ; table code -> repli (motif, remplacés, dédupliqués, retirés)",
+   identical(rp$das, c("I10 M142 E785", "M142 I10", "M142", "I10", "I10 E785", NA, "", "ZZ M142", "")) && rp$n_remplaces == 3 && rp$n_dedupliques == 2 && rp$n_retires == 2 && rp$lignes_modifiees == 6 &&
+     identical(tb$code, c("M1427", "M1426", "D649", "H360")) && identical(tb$repli, c("M142", "M142", NA, NA)) && identical(tb$motif, c("absent du kit", "absent du kit", "interdit en DAS", "non codable")) &&
+     identical(tb$n_remplaces, c(2L, 1L, 0L, 0L)) && identical(tb$n_dedupliques, c(1L, 1L, 0L, 0L)) && identical(tb$n_retires, c(0L, 0L, 1L, 1L)))
+ok("replier_das_kit : zéro DAS hors kit après repli (controle_kit ; le token non-code reste compté à part) ; idempotent ; rien à replier -> entrée rendue telle quelle, table vide ; kit neutre : seuls les codes absents sont repliés (H360 et D649, codables, restent) ; vecteur vide",
+   { ck2 <- controle_kit(tibble::tibble(diag2 = "I10", diagnostic_associes = rp$das), ik); r2 <- replier_das_kit(rp$das, ik); rn <- replier_das_kit(x_rp, ikn); r0 <- replier_das_kit(character(0), ik)
+     ck2$das_hors_kit == 0 && ck2$tokens_non_code == 1 && controle_kit(tibble::tibble(diag2 = "I10", diagnostic_associes = x_rp), ik)$das_hors_kit == 7 &&
+       identical(r2$das, rp$das) && nrow(r2$table) == 0 && r2$n_remplaces + r2$n_dedupliques + r2$n_retires == 0 && r2$lignes_modifiees == 0 &&
+       identical(rn$das, c("I10 M142 E785", "M142 I10", "M142", "H360 I10", "I10 E785", NA, "", "ZZ M142", "D649")) && rn$n_retires == 0 && length(r0$das) == 0 && nrow(r0$table) == 0 })
+ok("doctrine « livrable au kit, hash au tiré » : hash_das porte sur les DAS TELS QUE TIRÉS — calculé avant le repli il n'est pas recalculé (le hash de la liste repliée diffère là où un code a bougé) ; nb_das recalculé sur la liste livrée (décrémenté par la dédup et le retrait) ; colonne nb_das absente -> rien",
+   { d <- tibble::tibble(diagnostic_associes = x_rp, nb_das = lengths(split_das(x_rp))); h0 <- hash_das_de(d$diagnostic_associes); d$hash_das <- h0; d$diagnostic_associes <- rp$das; n <- recalculer_nb_das(d)
+     identical(n$df$hash_das, h0) && !identical(hash_das_de(n$df$diagnostic_associes), h0) && identical(which(hash_das_de(n$df$diagnostic_associes) != h0), c(1L, 2L, 3L, 4L, 8L, 9L)) &&
+       identical(n$df$nb_das, c(3L, 2L, 1L, 1L, 2L, 0L, 0L, 2L, 0L)) && is.integer(n$df$nb_das) && n$n_modifiees == 4 && recalculer_nb_das(d[, "diagnostic_associes"])$n_modifiees == 0 })
+ok("compte rendu du repli : lignes du rapport d'adoption (synthèse + table code -> repli, « (aucun) » faute d'ancêtre) et entrée du méta (comptes, table)",
+   { l <- lignes_repli_das("sejours_longs", rp); m <- meta_repli_das(rp); l0 <- lignes_repli_das("sejours_courts", replier_das_kit("I10", ik))
+     length(l) == 5 && grepl("^sejours_longs +DAS hors kit repliés : remplacés par l'ancêtre codable = 3 ; dédupliqués \\(ancêtre déjà dans la liste\\) = 2 ; retirés faute d'ancêtre codable = 2 ; lignes modifiées = 6$", l[1]) &&
+       any(grepl("^   M1427 +-> M142 +\\(absent du kit\\) : remplacés = 2 ; dédupliqués = 1 ; retirés = 0$", l)) && any(grepl("^   H360 +-> \\(aucun\\) +\\(non codable\\) : remplacés = 0 ; dédupliqués = 0 ; retirés = 1$", l)) &&
+       m$n_remplaces == 3 && m$n_dedupliques == 2 && m$n_retires == 2 && m$lignes_modifiees == 6 && length(m$table) == 4 && m$table[[1]]$code == "M1427" && length(l0) == 1 && length(meta_repli_das(replier_das_kit("I10", ik))$table) == 0 })
+
 cat("\nTOUS LES TESTS SONT VERTS :", n_ok, "assertions\n")

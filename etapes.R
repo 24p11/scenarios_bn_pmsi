@@ -744,7 +744,13 @@ charger_kit <- function(etape, auto = FALSE){
 texte_kit <- function(ik) sprintf("kit ATIH millésime %s, livraison %s (%d codes)", ik$millesime_kit, ik$version_livraison, ik$n)
 cibles_e660_courantes <- function() cibles_e660_kit(charger_kit("etape_refs"))
 # Valeurs effectives de la config + provenance du kit (clés CLES_KIT du magasin des références ; NULL si le kit est absent).
-config_magasins <- function(){ cfg <- valeurs_effectives_config(); pk <- provenance_kit(); for(k in CLES_KIT) cfg[k] <- list(if(is.null(pk)) NULL else as.character(pk[[k]])); cfg }
+# + empreinte des codes de doctrine du diabète (clé CLE_CODES_DIABETE, §28 : codes_diab de la session, lu de codes_diabete.yaml par referentiels.R).
+config_magasins <- function(){ cfg <- valeurs_effectives_config(); pk <- provenance_kit(); for(k in CLES_KIT) cfg[k] <- list(if(is.null(pk)) NULL else as.character(pk[[k]]))
+  cfg[CLE_CODES_DIABETE] <- list(empreinte_codes_diab(get0("codes_diab", envir = globalenv(), inherits = FALSE, ifnotfound = NULL))); cfg }
+# Indications ajoutées au message d'écart du magasin des références, selon les clés en écart (kit, codes du diabète).
+indications_ecart_refs <- function(differences, action = "les références sont à régénérer")
+  (if(any(differences %in% CLES_KIT)) " [kit ATIH changé, ou références antérieures à la doctrine kit : " %+% action %+% "]" else "") %+%
+  (if(any(differences %in% CLE_CODES_DIABETE)) " [referentiels/codes_diabete.yaml modifié depuis la construction des références (ou références antérieures à cette clé) — ses astérisques sont exclus des références de DAS à l'extraction : " %+% action %+% "]" else "")
 # Références qui FOURNISSENT des codes aux tirages (complétion des longs, saturation des courts) : colonnes de codes filtrées
 # par la doctrine kit à la construction (les colonnes diag2, clés de strate, ne le sont pas : elles épousent le catalogue).
 # ref_comp_diabete est traitée à part (elle engendre des codes : filtrer_comp_diabete_kit).
@@ -829,7 +835,7 @@ lire_meta_si_present <- function(f) if(file.exists(f)) yaml::read_yaml(f) else N
 garder_magasin <- function(magasin, f_meta, etape){
   if(magasin == "references" && !kit_present()) stop(message_kit_absent(etape), call. = FALSE)   # §27 : pas de références utilisables sans le kit qui les filtre
   v <- verifier_magasin(magasin, lire_meta_si_present(f_meta), config_magasins())
-  if(!v$ok) stop(etape %+% " : " %+% v$message %+% (if(any(v$differences %in% CLES_KIT)) " [kit ATIH changé, ou références antérieures à la doctrine kit : les références filtrées par le kit sont à régénérer]" else ""), call. = FALSE)
+  if(!v$ok) stop(etape %+% " : " %+% v$message %+% (if(magasin == "references") indications_ecart_refs(v$differences, "les références filtrées par le kit sont à régénérer") else ""), call. = FALSE)
   invisible(v)
 }
 fichiers_refs_presents <- function() c(if(dir.exists(DIR_REFERENCES)) list.files(DIR_REFERENCES, pattern = "\\.parquet$"), if(dir.exists(DIR_COURTS)) list.files(DIR_COURTS, pattern = "^ref_pivots_courts\\.parquet$"))
@@ -882,7 +888,7 @@ etape_refs <- function(forcer = FORCER_REFS){
   # Garde du magasin partagé : méta en écart -> stop sauf forcer (alors le magasin est régénéré et son méta réécrit)
   meta_refs_avant <- lire_meta_si_present(FICHIER_REFERENCES_META())
   v <- verifier_magasin("references", meta_refs_avant, config_magasins())
-  if(!v$ok && !isTRUE(forcer)) stop("etape_refs : " %+% v$message %+% (if(any(v$differences %in% CLES_KIT)) " [kit ATIH changé, ou références antérieures à la doctrine kit : FORCER_REFS <- TRUE]" else ""), call. = FALSE)
+  if(!v$ok && !isTRUE(forcer)) stop("etape_refs : " %+% v$message %+% indications_ecart_refs(v$differences, "FORCER_REFS <- TRUE"), call. = FALSE)
   if(!v$ok) cat("FORCER_REFS : magasin partagé régénéré malgré l'écart (", paste(v$differences, collapse = ", "), ")\n", sep = "")
   # Garde du TIRABLE courts (magasin 30_courts : ANS_COURTS, seuils) : écart -> stop sauf forcer / FORCER_COURTS (pivots régénérés)
   v_c <- verifier_magasin("courts", lire_meta_si_present(FICHIER_COURTS_META()), valeurs_effectives_config())
@@ -2042,6 +2048,9 @@ lire_corpus_longs_historique <- function(source, populations = names(POPULATIONS
 # "adoption", chemins sources, dates) dans <profil>/60_export_final/ ; annexes datées copiées et renommées par campagne
 # si présentes. Garde-fous : livrable de la même campagne déjà présent et différent -> stop ; plusieurs corpus longs
 # datés -> source_longs explicite obligatoire ; cohérence livrable / registre vérifiée (écart signalé). Idempotente.
+# Doctrine « livrable au kit, hash au tiré » (§28) : la liste de DAS LIVRÉE est mise au kit (tokens « NA » retirés, puis DAS hors
+# kit repliés vers l'ancêtre codable — replier_das_kit —, nb_das recalculé) ; hash_das, identifiants, graines et registre portent
+# sur les DAS tels que tirés et ne sont jamais recalculés. Le DP (pivot) n'est pas substitué : DP hors kit chiffrés en informatif.
 etape_adopter_campagne <- function(campagne = "C1", source_longs = NULL, fichier_courts = FICHIER_COURTS_HISTORIQUE(),
                                    dossier_recherche = file.path(PATH_RESULTS, "_a_reorganiser", "exports"), annexes = TRUE, populations = names(POPULATIONS)){
   if(palier_actif()) stop("etape_adopter_campagne : surcharge de PALIER active : une mesure n'écrit jamais au registre.", call. = FALSE)
@@ -2077,8 +2086,20 @@ etape_adopter_campagne <- function(campagne = "C1", source_longs = NULL, fichier
   tokens_na <- c(long = compter_na(rh$df$diagnostic_associes), court = compter_na(pc$df$diagnostic_associes))
   rh$df$diagnostic_associes <- nettoyer_das_colle(rh$df$diagnostic_associes); pc$df$diagnostic_associes <- nettoyer_das_colle(pc$df$diagnostic_associes)
   cat(sprintf("tokens « NA » retirés de diagnostic_associes : longs = %d ; courts = %d\n", tokens_na[["long"]], tokens_na[["court"]]))
-  # Contrôles « zéro code hors kit » : INFORMATIFS à l'adoption (corpus historique, non bloquants) — rapport et méta
+  # REPLI des DAS hors kit (§28) : APRÈS le retrait des tokens « NA », dans les DEUX branches, tout DAS absent du kit, non codable ou interdit
+  # en DAS est remplacé par son ancêtre codable le plus proche (déjà dans la liste -> dédup ; aucun ancêtre -> retiré, compté à part) ; nb_das
+  # recalculé sur la liste livrée. hash_das (calculé AVANT, sur les DAS tels que tirés — la valeur du registre), id_profil, id_scenario, variante,
+  # graine et registre : INTOUCHÉS. Le DP n'est PAS substitué (pivot = identité du profil) : son sort est une décision aval.
+  rp_l <- replier_das_kit(rh$df$diagnostic_associes, ik); rp_c <- replier_das_kit(pc$df$diagnostic_associes, ik)
+  rh$df$diagnostic_associes <- rp_l$das; pc$df$diagnostic_associes <- rp_c$das
+  nd_l <- recalculer_nb_das(rh$df); rh$df <- nd_l$df; nd_c <- recalculer_nb_das(pc$df); pc$df <- nd_c$df
+  lignes_repli <- c(lignes_repli_das("sejours_longs", rp_l), lignes_repli_das("sejours_courts", rp_c),
+                    sprintf("nb_das recalculé sur la liste livrée (tokens « NA » retirés, DAS repliés) : lignes modifiées longs = %d ; courts = %d", nd_l$n_modifiees, nd_c$n_modifiees))
+  cat(lignes_repli, sep = "\n")
+  # Contrôles « zéro code hors kit » APRÈS repli : DAS = un vrai contrôle (zéro attendu) ; DP et tokens non-code = INFORMATIFS (corpus historique) — rapport et méta
   ck_l <- controle_kit(rh$df, ik); ck_c <- controle_kit(pc$df, ik)
+  das_hors_kit_apres <- as.integer(ck_l$das_hors_kit + ck_c$das_hors_kit)
+  cat("zéro DAS hors kit après repli : ", if(das_hors_kit_apres == 0) "VERT" else "ROUGE (" %+% das_hors_kit_apres %+% ")  <- ANOMALIE", " ; DP hors kit (informatif, jamais substitués) : longs = ", ck_l$dp_hors_kit, " ; courts = ", ck_c$dp_hors_kit, "\n", sep = "")
   pl$df <- rh$df
   reg <- dplyr::bind_rows(pl$registre, pc$registre)
   if(anyDuplicated(reg$id_scenario)) stop("etape_adopter_campagne : id_scenario dupliqué dans la campagne adoptée.", call. = FALSE)
@@ -2107,10 +2128,12 @@ etape_adopter_campagne <- function(campagne = "C1", source_longs = NULL, fichier
                                           na_habillage = hb$na_habillage, duree_hors_perimetre = hb$duree_hors_perimetre, lignes_hors_multiplication = hb$lignes_hors_multiplication,
                                           repli_admin = stats::setNames(as.list(hb$repli$n), hb$repli$niveau), anomalies = anomalies_hab),
                    tokens_na_retires = as.list(tokens_na),
-                   hash_das = "calculé sur les DAS tels que tirés (avant retrait des tokens « NA ») : c'est la valeur inscrite au registre — la compatibilité du registre prime",
-                   doctrine_kit = list(informatif = TRUE, millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, motif_token = MOTIF_CODE_DAS, long = meta_controle_kit(ck_l), court = meta_controle_kit(ck_c),
-                                       note = "contrôles « zéro code hors kit » INFORMATIFS à l'adoption (corpus historique tiré avant la doctrine kit) : comptés, non bloquants"),
-                   note = "campagne ADOPTÉE (longs + courts historiques, aucun re-tirage des DAS) ; longs RE-HABILLÉS à l'habillage courant (une ligne par scénario × NB_VARIANTES_ADMIN_LONGS, durée et modes re-tirés, DPEC / TPEC recalculés ; DAS, graines, identifiants, hash_das et registre inchangés — hash_das porte sur les DAS tels que tirés, avant retrait des tokens « NA ») ; courts adoptés tels quels ; branche en tête, union de schémas ; les campagnes suivantes tirent leurs propres courts sous 40_campagnes/")
+                   hash_das = "calculé sur les DAS tels que tirés (avant retrait des tokens « NA » et avant repli des DAS hors kit vers l'ancêtre codable) : c'est la valeur inscrite au registre — la compatibilité du registre prime (doctrine « livrable au kit, hash au tiré » : recalculé depuis diagnostic_associes du livrable, il peut différer)",
+                   repli_das = list(regle = "après retrait des tokens « NA » : tout DAS absent du kit, non codable ou interdit en DAS est remplacé par son ancêtre codable le plus proche (troncature successive du code jusqu'à un code codable_mco et non interdit_das) ; ancêtre déjà dans la liste -> dédup ; aucun ancêtre codable -> retiré ; comptes en occurrences (lignes du livrable) ; nb_das recalculé ; hash_das, id_profil, id_scenario, variante, graine, registre inchangés ; DP jamais substitué",
+                                    long = meta_repli_das(rp_l), court = meta_repli_das(rp_c), nb_das_recalcule = list(long = nd_l$n_modifiees, court = nd_c$n_modifiees)),
+                   doctrine_kit = list(das_au_kit = das_hors_kit_apres == 0L, das_hors_kit_apres_repli = das_hors_kit_apres, dp_informatif = TRUE, millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, motif_token = MOTIF_CODE_DAS, long = meta_controle_kit(ck_l), court = meta_controle_kit(ck_c),
+                                       note = "contrôles APRÈS repli des DAS hors kit — DAS : contrôle « zéro DAS hors kit » (vert attendu) ; DP hors kit et tokens non-code : INFORMATIFS (corpus historique tiré avant la doctrine kit ; le DP est un pivot, jamais substitué — son sort est une décision aval) : comptés, non bloquants"),
+                   note = "campagne ADOPTÉE (longs + courts historiques, aucun re-tirage des DAS) ; longs RE-HABILLÉS à l'habillage courant (une ligne par scénario × NB_VARIANTES_ADMIN_LONGS, durée et modes re-tirés, DPEC / TPEC recalculés ; graines, identifiants, hash_das et registre inchangés — hash_das porte sur les DAS tels que tirés, avant retrait des tokens « NA » et repli des DAS hors kit) ; liste de DAS livrée mise au kit dans les deux branches (tokens « NA » retirés, DAS hors kit repliés vers l'ancêtre codable, nb_das recalculé) ; courts adoptés sans re-habillage ; branche en tête, union de schémas ; les campagnes suivantes tirent leurs propres courts sous 40_campagnes/")
   yaml::write_yaml(meta_liv, FICHIER_LIVRABLE_META(campagne))
   # Rapport d'adoption (rapport_adoption_<C>.txt ; le rapport_<C>.txt reste l'annexe d'origine du corpus, si elle existe)
   lignes_ad <- c("RAPPORT D'ADOPTION — etape_adopter_campagne — campagne " %+% campagne %+% " — " %+% as.character(Sys.Date()) %+% " — PROFIL = " %+% PROFIL,
@@ -2122,11 +2145,16 @@ etape_adopter_campagne <- function(campagne = "C1", source_longs = NULL, fichier
                          hb$duree_hors_perimetre, if(hb$duree_hors_perimetre > 0) "  <- ANOMALIE" else "", hb$lignes_hors_multiplication, if(hb$lignes_hors_multiplication > 0) "  <- ANOMALIE" else "", hb$lignes_manquantes),
                  "repli_admin (0 = strate fine 6 clés, 1 = cage, 2 = mode_hospit × cage × racine) : " %+% (if(nrow(hb$repli)) paste(hb$repli$niveau, hb$repli$n, sep = " = ", collapse = " ; ") else "(aucune ligne)"),
                  "", "== C. Token « NA » ==", sprintf("tokens « NA » retirés de diagnostic_associes : longs = %d ; courts = %d", tokens_na[["long"]], tokens_na[["court"]]),
-                 "", sprintf("== D. Doctrine kit courant — INFORMATIF (corpus historique ; ref_codes_kit : millésime %s, livraison %s) ==", ik$millesime_kit, ik$version_livraison),
+                 "", sprintf("== D. Doctrine kit courant (ref_codes_kit : millésime %s, livraison %s) — DAS repliés au kit (contrôle) ; DP INFORMATIF (jamais substitué) ==", ik$millesime_kit, ik$version_livraison),
+                 "-- repli des DAS hors kit vers l'ancêtre codable (après retrait des tokens « NA » ; comptes en occurrences = lignes du livrable ; hash_das, identifiants, graines et registre inchangés : « livrable au kit, hash au tiré ») :",
+                 lignes_repli,
+                 "-- contrôles APRÈS repli (DAS : zéro attendu ; DP et tokens non-code : informatifs — le DP est un pivot, jamais substitué, son sort est une décision aval) :",
                  ligne_controle_kit("sejours_longs", ck_l, informatif = TRUE), ligne_controle_kit("sejours_courts", ck_c, informatif = TRUE),
+                 "zéro DAS hors kit après repli : " %+% (if(das_hors_kit_apres == 0) "VERT" else "ROUGE (" %+% das_hors_kit_apres %+% ")  <- ANOMALIE"),
                  if(nrow(ck_l$par_code) + nrow(ck_c$par_code) > 0) c("-- restes par code (200 premiers) :", fmt_df(utils::head(dplyr::bind_rows(if(nrow(ck_l$par_code)) cbind(branche = "long", as.data.frame(ck_l$par_code)), if(nrow(ck_c$par_code)) cbind(branche = "court", as.data.frame(ck_c$par_code))), 200))),
                  "", "== E. Livrable / registre ==", v$texte,
-                 "", "TOTAL anomalies (habillage des longs) = " %+% anomalies_hab, "doctrine kit (informatif, non compté) = " %+% (anomalies_kit(ck_l) + anomalies_kit(ck_c)))
+                 "", "TOTAL anomalies (habillage des longs) = " %+% anomalies_hab, "TOTAL anomalies (DAS hors kit après repli) = " %+% das_hors_kit_apres,
+                 "doctrine kit — DP hors kit et tokens non-code (informatif, non compté) = " %+% (anomalies_kit(ck_l) + anomalies_kit(ck_c) - das_hors_kit_apres))
   writeLines(lignes_ad, FICHIER_RAPPORT_ADOPTION(campagne)); cat(lignes_ad, sep = "\n")
   copies <- character(0)
   if(isTRUE(annexes)){

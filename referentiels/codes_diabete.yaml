@@ -3,10 +3,12 @@
 # Tous les codes sont des FEUILLES vérifiées du CSV maître recode-icd
 # (post-merge CepiDc, subdivisions ATIH incluses). Les paires dague/astérisque
 # proviennent de dagger_asterisk.csv (redundancy_level=independent).
-# Version 2026-08-19 — à valider par le DIM avant usage (voir a_valider_dim).
+# Version 2026-12-08 — à valider par le DIM avant usage (voir a_valider_dim).
+# Garde permanente : tests/test_helpers.R valide TOUS les codes de ce fichier contre le kit fixture
+# (CODES_DIABETE_KIT de demo/generateur_donnees_fictives.R) — un code hors kit fait rougir la suite.
 
 meta:
-  version: "2026-08-19"
+  version: "2026-12-08"
   sources:
     - "referentials/processed/inclusions_exclusions_synonymes.csv (feuilles, libellés)"
     - "referentials/processed/dagger_asterisk.csv (paires obligatoires)"
@@ -98,9 +100,12 @@ axes_complications:
   autres_precisees:
     quatrieme_caractere: "6"
     asterisques_obligatoires:
-      - {code: M1427, libelle: "Arthropathie diabétique - cheville et pied", poids_suggere: dominant}
-      - {code: M1426, libelle: "Arthropathie diabétique - jambe"}
-      - {code: M1467, libelle: "Arthropathie nerveuse (Charcot) - cheville et pied"}
+      # Codes du KIT ATIH courant (repli des codes hors kit, 2026-12-08) : les subdivisions par siège M14.26 / M14.27 /
+      # M14.67 sont supprimées du kit 2025 ; l'axe est exprimé par leurs pères codables. M142 = UNE entrée (ex M1427
+      # « cheville et pied », dominant, + M1426 « jambe ») ; M146 = ex M1467. Paires dague / astérisque : E1x.6† + M14.2*
+      # et E1x.6† + M14.6* (dagger_asterisk.csv, independent).
+      - {code: M142, libelle: "Arthropathie diabétique", poids_suggere: dominant}
+      - {code: M146, libelle: "Arthropathie nerveuse (Charcot)"}
     satellites: []
   osteoporose_endocrinienne:   # paire de plage (E10-E14), poids très faible
     quatrieme_caractere: null  # ne modifie pas le 4e caractère du socle

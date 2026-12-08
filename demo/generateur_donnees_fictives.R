@@ -107,12 +107,26 @@ generer_donnees_fictives <- function(db_file, n_sejours = 4000L, annees = c(17L,
 #     collision du kit 2025 sur des codes fréquents — E6600 / E6601 / E6602 supprimés (cibles restantes E6603..E6609), E669
 #     et I500 pères interdits, E6690..E6692 et H360 supprimés, M199 ABSENT, K802 interdit en DP seulement, D649 interdit en
 #     DAS seulement. Trop lourde pour une campagne (elle vide la branche longs de la démo : Q109), précieuse en unitaire.
+#   - "diabete" (garde permanente de referentiels/codes_diabete.yaml, micro-lot « repli des codes hors kit », §28) : le kit
+#     réduit à CODES_DIABETE_KIT (ci-dessous), tous codables — la VÉRITÉ DU KIT pour les codes de doctrine du diabète.
+#     tests/test_helpers.R valide chaque code du yaml contre ce kit : un code hors kit dans le yaml fait rougir la suite.
 # codes_plus : codes supplémentaires à déclarer codables (tests : tous les codes de la base fictive, fixtures comprises).
 # Retourne (invisible) le data.frame écrit.
 ###############################################################################
-generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre", "collisions"), codes_plus = character(0)){
+# CODES_DIABETE_KIT : les codes de codes_diabete.yaml ADMIS EN DAS (codable_mco et non interdit_das) au kit ATIH 2025, vérifiés
+# un à un dans le codes.csv de la livraison recode-icd 0715ee4 (2026-12-08). Liste tenue À LA MAIN, indépendante du yaml :
+# ajouter un code au yaml impose de vérifier qu'il est codable au kit courant AVANT de l'ajouter ici (jamais l'inverse) ; à
+# chaque nouveau millésime du kit, la re-vérifier. N'y figurent PAS : M1426 / M1427 / M1467 (supprimés du kit 2025, repliés
+# vers M142 / M146) ni I70200 / I70201 / I70210 / I70211 (satellites absents du kit : Q113, en attente de décision).
+CODES_DIABETE_KIT <- c(
+  "E109", "E100", "E101", "E102", "E103", "E104", "E105", "E106", "E107", "E1190", "E1198", "E1100", "E1108", "E1110", "E1118", "E1120", "E1128",
+  "E1130", "E1138", "E1140", "E1148", "E1150", "E1158", "E1160", "E1168", "E1170", "E1178", "E139", "E149", "N083", "N183", "N184", "N185", "I120",
+  "H360", "H280", "G632", "G590", "G990", "I792", "L97", "R02", "A46", "L031", "M8617", "M8667", "Z894", "Z895", "M142", "M146", "M8215", "M8219",
+  "I10", "E780", "E782", "E785", "E6609", "E6604", "E6605", "E6606", "E6603", "G473", "K760", "I251", "I259", "I482", "I489", "I5011", "I693", "Z8670",
+  "Z8671", "J189", "N390", "N179", "E8760", "E8768", "E160")
+generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre", "collisions", "diabete"), codes_plus = character(0)){
   variante <- match.arg(variante)
-  codes <- sort(unique(c(
+  codes <- if(variante == "diabete") sort(unique(c(CODES_DIABETE_KIT, as.character(codes_plus)))) else sort(unique(c(
     "I10","I110","E1120","E1128","E102","E785","J449","N189","N185","F172","I48","G20","M199","R2630","F050","F102","N083","E1198","I509","I500","K802","J440","C189","Z511","D649",   # pools DAS / DP de la base fictive
     "E669", paste0("E669", 0:9), paste0("E660", 0:9),                                                                                    # obésité : famille E669 et ses cibles E660x
     paste0("E10", 2:9), paste0("E11", 2:9, "0"), paste0("E11", 2:9, "8"),                                                               # diabète : codes rétro-codés des néo-codes
@@ -120,7 +134,7 @@ generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre", "co
     "H360","G632","I792","M142","I5000","M1990", as.character(codes_plus))))                                                                                       # astérisques du diabète (stubs), fils codables
   k <- data.frame(code_atih = codes, code = ifelse(nchar(codes) > 3, paste0(substr(codes, 1, 3), ".", substring(codes, 4)), codes), libelle = paste("Libellé fictif", codes),
                   codable_mco = TRUE, statut_mco = "codable", interdit_dp = FALSE, interdit_dr = FALSE, interdit_das = FALSE, stringsAsFactors = FALSE)
-  if(variante != "neutre"){
+  if(!variante %in% c("neutre", "diabete")){
     poser <- function(cd, statut, codable, idp, idas){ i <- k$code_atih %in% cd; k$statut_mco[i] <<- statut; k$codable_mco[i] <<- codable; k$interdit_dp[i] <<- idp; k$interdit_dr[i] <<- idp; k$interdit_das[i] <<- idas }
     poser(c(if(variante == "collisions") "E6600", "E6601", "E6602", "E6690", "E6691", "E6692", "H360"), "supprime", FALSE, TRUE, TRUE)
     poser(c("E669", "I500"), "pere_interdit", FALSE, TRUE, TRUE)

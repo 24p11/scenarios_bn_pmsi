@@ -329,6 +329,14 @@ servi.
   (graine + complétions + codes de doctrine), les codes étant triés avant le
   calcul pour que l'ordre ne compte pas. Deux scénarios portant les mêmes
   codes ont la même empreinte — c'est l'outil de détection des doublons.
+  **Doctrine « livrable au kit, hash au tiré »** : `hash_das` porte sur les DAS
+  *tels que tirés*, et c'est cette valeur qui est inscrite au registre. Quand
+  l'adoption d'un corpus historique nettoie la liste livrée (mot « NA »
+  retiré, DAS hors kit repliés vers leur ancêtre codable, §5f), `hash_das`
+  n'est PAS recalculé : sur un livrable adopté, recalculer l'empreinte depuis
+  `diagnostic_associes` peut donc donner une autre valeur — c'est voulu, la
+  compatibilité du registre prime. Pour les campagnes nouvelles, tirées au
+  kit, les deux coïncident.
 - Le **registre** (`registre_tirages/`) : un fichier parquet par campagne,
   listant chaque scénario produit (identifiant de profil, numéro de
   variante, empreinte du jeu de DAS, campagne, population, DP, classe DPEC).
@@ -653,13 +661,32 @@ les graines ni sur le catalogue** — c'est ce qui garantit qu'aucun identifiant
 La graine fait partie de l'identité du profil : elle n'est jamais corrigée. C'est donc le PROFIL qui est écarté quand sa
 graine porte un code hors kit (Q98 actée le 2026-12-04, qui remplace la décision « compter, ne pas corriger » de la
 veille) : le critère « TOTAL anomalies = 0 » est vrai pour toute campagne nouvelle, démo comprise. Seule l'adoption d'un
-corpus historique peut encore montrer des restes « portés par la graine », à titre informatif. La provenance du kit (`millesime_kit`, `version_livraison`) est une clé du magasin
+corpus historique rencontre encore des DAS hors kit : elle les REPLIE (ci-dessous). La provenance du kit (`millesime_kit`, `version_livraison`) est une clé du magasin
 des références : changer de kit met les références filtrées « en écart » (`FORCER_REFS`) ; sans kit, les étapes
-s'arrêtent sur un message qui renvoie au chunk `importer_codes_kit`.
+s'arrêtent sur un message qui renvoie au chunk `importer_codes_kit`. Même régime pour les codes de doctrine du diabète
+(`referentiels/codes_diabete.yaml`) : ses astérisques sont exclus des références de DAS à l'extraction (ils n'entrent
+dans un scénario que par leur axe, avec leur dague), si bien qu'un yaml modifié change les références — son empreinte
+(`empreinte_codes_diabete`) est une clé du magasin, et un yaml modifié impose `FORCER_REFS`. Le yaml lui-même ne peut
+plus porter de code hors kit : `tests/test_helpers.R` valide chacun de ses codes contre le kit fixture « diabete »
+(`CODES_DIABETE_KIT` du générateur, la vérité du kit pour ces codes) — depuis le micro-lot « repli des codes hors kit »
+(journal §28), l'axe arthropathie y est exprimé par M142 et M146, pères codables des M1426 / M1427 / M1467 supprimés
+(avant, le filtre du kit neutralisait ces trois codes et l'axe perdait silencieusement son astérisque).
 
 **Le mot « NA » dans les diagnostics.** Un profil à graine vide arrive du catalogue avec le texte `"NA"` ; l'assemblage
 des DAS le recopiait comme un code. Il est désormais écarté au moment du collage (`nettoyer_tokens_das`), dans les deux
 branches, au tirage comme à l'adoption ; la colonne `graine` et le catalogue restent tels quels.
+
+**Le repli des DAS hors kit à l'adoption** (journal §28). Le filtre des références ne protège que les tirages FUTURS :
+un corpus adopté porte les DAS tirés avant la doctrine kit (C1 : M1426, M1427, M1467…). `etape_adopter_campagne`,
+après le retrait du mot « NA », remplace donc dans `diagnostic_associes` des deux branches tout DAS absent du kit, non
+codable ou interdit en DAS par son **ancêtre codable le plus proche** (`replier_das_kit` : on tronque le code un
+caractère à la fois jusqu'à trouver un code admis en DAS — M1427 → M142). Si cet ancêtre est déjà dans la liste, le
+code disparaît (dédup) ; s'il n'existe aucun ancêtre codable, le code est retiré et compté à part. `nb_das` est
+recalculé sur la liste livrée. C'est la doctrine **« livrable au kit, hash au tiré »** : `hash_das`, `id_profil`,
+`id_scenario`, `variante`, la colonne `graine` et le registre ne bougent pas (§ identifiants ci-dessus). Le **DP n'est
+jamais substitué** — c'est un pivot, l'identité du profil : les DP interdits d'un corpus adopté (C1 : I69x, T918)
+restent chiffrés à titre informatif, et leur sort est une décision de l'aval. Le rapport et le méta de l'adoption
+portent la table des replis (code → repli, remplacés, dédupliqués, retirés) et le contrôle « zéro DAS hors kit », vert.
 
 ### 5g. L'adoption rejoue l'habillage
 
@@ -668,10 +695,13 @@ avec ses défauts : plusieurs tenues administratives par scénario, des durées 
 à 3 nuits chez des longs. Or l'habillage est précisément la couche rejouable (§5e). `etape_adopter_campagne` retire donc
 les colonnes d'habillage, ramène le corpus à une ligne par `id_scenario`, rejoue l'habillage courant
 (`rehabiller_longs_adoptes` : photographie pondérée, périmètre de durée, repli hiérarchique, `NB_VARIANTES_ADMIN_LONGS`)
-et recalcule DPEC / TPEC avec la durée re-tirée. Les DAS, les graines, `id_profil`, `id_scenario`, `hash_das` et le
-registre sont inchangés ; les courts historiques sont adoptés tels quels. Les contrôles sont ceux de la finalisation
+et recalcule DPEC / TPEC avec la durée re-tirée. Les graines, `id_profil`, `id_scenario`, `hash_das` et le
+registre sont inchangés ; les DAS ne sont pas re-tirés, mais la liste LIVRÉE est mise au kit (mot « NA » retiré, DAS
+hors kit repliés vers leur ancêtre codable, `nb_das` recalculé — §5f, « livrable au kit, hash au tiré ») ; les courts
+historiques sont adoptés sans re-habillage, avec le même repli. Les contrôles sont ceux de la finalisation
 (zéro NA d'habillage, lignes = scénarios × N, durées du périmètre, distribution du repli), écrits dans
-`rapport_adoption_<C>.txt` ; les contrôles du kit y figurent à titre **informatif** (corpus historique).
+`rapport_adoption_<C>.txt` avec la table des replis ; le contrôle « zéro DAS hors kit » y est un vrai contrôle (vert
+attendu, compté au total), seuls les DP hors kit — jamais substitués — y restent à titre **informatif**.
 
 ## 9. Chronologie des chantiers (pour lire le journal)
 
@@ -688,7 +718,8 @@ parité courts) → 15. livrable unique, nommage, arborescence par étapes → 1
 niveaux de paramètres, préfixe `k` → 17. courts en campagnes + habillage robuste →
 18. notebooks par parcours utilisateur (trois notebooks, registre dans le fil, outil d'oubli) →
 19. `type_unite` côté courts, via l'habillage → 20. doctrine kit courant (référence importée `ref_codes_kit`) + adoption
-réparée (re-habillage des longs).
+réparée (re-habillage des longs) → 21. repli des codes hors kit (yaml diabète exprimé en codes du kit ; à l'adoption,
+DAS hors kit repliés vers l'ancêtre codable — « livrable au kit, hash au tiré »).
 Chaque chantier = une section du journal, avec ses questions.
 
 ### I. Livrable unique, nommage, arborescence par étapes

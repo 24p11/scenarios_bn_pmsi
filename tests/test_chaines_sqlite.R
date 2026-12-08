@@ -895,9 +895,9 @@ o2 <- sortie(etape_reorganiser(mode = "executer", migrer_registre = TRUE))
 ok("réorganisation idempotente (relance : tout déjà présent, rien recopié)", any(grepl("0 fichiers copiés", o2)))
 ok("réorganisation : garde-fou magasin différent déjà présent -> stop", { m <- yaml::read_yaml(file.path(old, "partiels", "partiels_meta.yaml")); m$K_GRAINE_LONGS <- 9L; yaml::write_yaml(m, file.path(old, "partiels", "partiels_meta.yaml"))
    err <- tryCatch({ invisible(sortie(etape_reorganiser(mode = "executer"))); NULL }, error = function(e) conditionMessage(e)); !is.null(err) && grepl("magasin différent déjà présent", err) })
-ok("après réorganisation : etat_pipeline FAIT pour refs, partiels, catalogue (partitionné), tirable courts ; courts de la campagne C3 À FAIRE ; aucune garde en écart ; mention [partagé]",
+ok("après réorganisation : etat_pipeline FAIT pour refs, partiels, catalogue (partitionné), tirable courts ; courts de la campagne C3 À FAIRE ; seule garde en écart : les références réorganisées, antérieures à la clé empreinte_codes_diabete (§28 : FORCER_REFS, voulu) ; mention [partagé]",
    { e <- etat_pipeline(); all(e$statut[e$etape %in% c("etape_refs", "etape_partiels_longs", "etape_catalogue", "etape_repartitionner_catalogue", "tirable_courts")] == "FAIT") && e$statut[e$etape == "etape_tirage_courts"] == "À FAIRE" &&
-     !any(grepl("GARDE EN ÉCART", e$preuve)) && all(e$partage[e$etape %in% c("etape_refs", "etape_catalogue", "tirable_courts")] == "[partagé]") && e$partage[e$etape == "etape_tirage_courts"] == "[profil]" && grepl("corpus courts historique présent", e$preuve[e$etape == "tirable_courts"]) == FALSE })
+     !any(grepl("GARDE EN ÉCART", e$preuve[e$etape != "etape_refs"])) && grepl("GARDE EN ÉCART : empreinte_codes_diabete", e$preuve[e$etape == "etape_refs"]) && all(e$partage[e$etape %in% c("etape_refs", "etape_catalogue", "tirable_courts")] == "[partagé]") && e$partage[e$etape == "etape_tirage_courts"] == "[profil]" && grepl("corpus courts historique présent", e$preuve[e$etape == "tirable_courts"]) == FALSE })
 # ---- Doctrine kit (§27) sur un magasin de références ANTÉRIEUR au kit (réorganisé) : kit absent -> arrêt actionnable ; kit importé ->
 # références en écart (clés millesime_kit / version_livraison) -> FORCER_REFS ; l'adoption exige les deux (re-habillage sur la photographie courante)
 ok("kit absent (magasin réorganisé) : etat_pipeline l'annonce ; adoption, sélection et références gardées s'arrêtent sur le message actionnable « importer d'abord : 03, chunk importer_codes_kit »",
@@ -913,8 +913,9 @@ ok("importer_codes_kit : ref_codes_kit.parquet + ref_codes_kit_meta.yaml (proven
        grepl("GARDE EN ÉCART : millesime_kit, version_livraison", e$preuve[e$etape == "etape_refs"]) && grepl("kit ATIH millésime 2025, livraison fixture-neutre", e$preuve[e$etape == "etape_refs"]) &&
        !is.null(err) && grepl("millesime_kit : magasin =  ; courant = 2025", err) && grepl("FORCER_REFS", err) && grepl("antérieures à la doctrine kit", err) && !file.exists(FICHIER_LIVRABLE("C0")) })
 # La suite se déroule « sans re-extraction » : les références réorganisées sont celles du projet principal, CONSTRUITES sous ce même
-# kit neutre — le test déclare donc les clés du kit à leur méta (ce que FORCER_REFS ferait en les régénérant).
-{ m_r <- yaml::read_yaml(FICHIER_REFERENCES_META()); m_r$millesime_kit <- "2025"; m_r$version_livraison <- "fixture-neutre"; yaml::write_yaml(m_r, FICHIER_REFERENCES_META()) }
+# kit neutre et sous ces mêmes codes du diabète — le test déclare donc les clés du kit et l'empreinte des codes du diabète (§28) à leur
+# méta (ce que FORCER_REFS ferait en les régénérant).
+{ m_r <- yaml::read_yaml(FICHIER_REFERENCES_META()); m_r$millesime_kit <- "2025"; m_r$version_livraison <- "fixture-neutre"; m_r[[CLE_CODES_DIABETE]] <- empreinte_codes_diab(codes_diab); yaml::write_yaml(m_r, FICHIER_REFERENCES_META()) }
 ok("références déclarées sous le kit courant : plus aucune garde en écart", { e <- etat_pipeline(); !any(grepl("GARDE EN ÉCART", e$preuve)) })
 # ---- ADOPTION (chantier « courts en campagnes » §4) : longs + courts historiques (sorties réelles des anciens scripts), SANS re-tirage
 cat("\n# adoption d'une campagne historique : longs datés + corpus courts historique, registre deux branches, livrable adopté\n")
@@ -1006,9 +1007,66 @@ ok("adoption réparée : identifiants et registre BIT-IDENTIQUES à ceux de l'an
      identical(l$id_scenario, a$id_scenario) && identical(l$id_profil, a$id_profil) && identical(l$hash_das, a$hash_das) && identical(l$graine, a$graine) && identical(as.integer(l$variante), as.integer(a$variante)) &&
        identical(l$diagnostic_associes, nettoyer_das_colle(a$diagnostic_associes)) && !any(unlist(split_das(l$diagnostic_associes)) %in% c("NA", "")) && mlr$tokens_na_retires$long == sum(a$graine == "NA") && mlr$tokens_na_retires$long > 0 &&
        meme_contenu(regr[, setdiff(names(regr), "date")], att$registre[, setdiff(names(regr), "date")]) && setequal(l$id_scenario, liv0$id_scenario[liv0$branche == "long"]) && isTRUE(mlr$verification_registre$ok) })
-ok("adoption réparée : contrôles « zéro code hors kit » INFORMATIFS (rapport section D et méta doctrine_kit, non comptés au total) ; courts historiques adoptés tels quels ; déterministe (relance == même livrable)",
-   { o2 <- sortie(etape_adopter_campagne("C0r", source_longs = f_vieux)); isTRUE(mlr$doctrine_kit$informatif) && mlr$doctrine_kit$version_livraison == "fixture-neutre" && mlr$doctrine_kit$long$das_hors_kit == 0 && mlr$doctrine_kit$long$tokens_non_code == 0 &&
-       any(grepl("== D\\. Doctrine kit courant — INFORMATIF", rap_ad)) && any(grepl("doctrine kit \\(informatif, non compté\\) = 0", rap_ad)) && sum(livr$branche == "court") == nrow(hist_c) && meme_contenu(lire_corpus_final("C0r"), livr) })
+ok("adoption réparée : contrôles du kit au rapport (section D) et au méta doctrine_kit — DAS au kit (contrôle, §28), DP et tokens non-code INFORMATIFS (non comptés au total) ; courts historiques adoptés sans re-habillage ; déterministe (relance == même livrable)",
+   { o2 <- sortie(etape_adopter_campagne("C0r", source_longs = f_vieux)); isTRUE(mlr$doctrine_kit$dp_informatif) && isTRUE(mlr$doctrine_kit$das_au_kit) && mlr$doctrine_kit$version_livraison == "fixture-neutre" && mlr$doctrine_kit$long$das_hors_kit == 0 && mlr$doctrine_kit$long$tokens_non_code == 0 &&
+       any(grepl("== D\\. Doctrine kit courant .* DP INFORMATIF", rap_ad)) && any(grepl("doctrine kit — DP hors kit et tokens non-code \\(informatif, non compté\\) = 0", rap_ad)) && any(grepl("^TOTAL anomalies \\(DAS hors kit après repli\\) = 0$", rap_ad)) && sum(livr$branche == "court") == nrow(hist_c) && meme_contenu(lire_corpus_final("C0r"), livr) })
+
+# ---- REPLI DES DAS HORS KIT À L'ADOPTION (micro-lot « repli des codes hors kit », journal §28) : livrable au kit, hash au tiré.
+# Corpus historiques FABRIQUÉS (copies des sources de C0r) portant des DAS hors kit — kit neutre de la session : M1426 / M1427 absents à père M142
+# codable ; Z9999 absent sans aucun ancêtre au kit. Longs : 3 scénarios « + M1427 » (remplacé), 2 « + M142 M1426 » (père déjà dans la liste : dédup),
+# 1 « + M1426 M1427 » (un remplacé, l'autre dédupliqué), 2 « + Z9999 » (retiré). Courts : un scénario « + M1427 », un « + Z9999 » (toutes ses tenues).
+cat("\n# adoption : repli des DAS hors kit vers l'ancêtre codable — DAS livrés au kit, hash_das / identifiants / registre tels que tirés\n")
+vk <- vieux[2L * n1 + seq_len(n1), ]; ajouter_das <- function(x, plus) trimws(paste(x, plus))
+cand_k <- which(!duplicated(preparer_longs_adoptes(vk, "C0k", charger_typo())$df$id_scenario) & !grepl("M14|Z99", vk$diagnostic_associes)); stopifnot(length(cand_k) >= 8)
+i_rempl <- cand_k[1:3]; i_dedup <- cand_k[4:5]; i_mixte <- cand_k[6]; i_ret <- cand_k[7:8]; i_tous <- c(i_rempl, i_dedup, i_mixte, i_ret)
+vk$diagnostic_associes[i_rempl] <- ajouter_das(vk$diagnostic_associes[i_rempl], "M1427"); vk$diagnostic_associes[i_dedup] <- ajouter_das(vk$diagnostic_associes[i_dedup], "M142 M1426")
+vk$diagnostic_associes[i_mixte] <- ajouter_das(vk$diagnostic_associes[i_mixte], "M1426 M1427"); vk$diagnostic_associes[i_ret] <- ajouter_das(vk$diagnostic_associes[i_ret], "Z9999")
+if("nb_das" %in% names(vk)) vk$nb_das <- lengths(split_das(vk$diagnostic_associes))
+f_vk <- file.path(tempdir(), "corpus_repli", "scenarios_longs_tirage_v8_20260920.parquet"); dir.create(dirname(f_vk), showWarnings = FALSE); arrow::write_parquet(vk, f_vk)
+hk <- tibble::as_tibble(hist_c); ids_hk <- preparer_courts_adoptes(hk, "C0k", charger_typo())$df$id_scenario; libres_hk <- unique(ids_hk[!grepl("M14|Z99", hk$diagnostic_associes)]); stopifnot(length(libres_hk) >= 2)
+c_rempl <- which(ids_hk == libres_hk[1]); c_ret <- which(ids_hk == libres_hk[2])
+hk$diagnostic_associes[c_rempl] <- ajouter_das(hk$diagnostic_associes[c_rempl], "M1427"); hk$diagnostic_associes[c_ret] <- ajouter_das(hk$diagnostic_associes[c_ret], "Z9999")
+if("nb_das" %in% names(hk)) hk$nb_das <- lengths(split_das(hk$diagnostic_associes))
+f_hk <- file.path(dirname(f_vk), "scenarios_courts_historique_repli.parquet"); arrow::write_parquet(hk, f_hk)
+att_k <- preparer_longs_adoptes(vk, "C0k", charger_typo()); att_kc <- preparer_courts_adoptes(hk, "C0k", charger_typo())   # références PURES : identifiants, hash et registre tels que TIRÉS (DAS hors kit compris)
+log_k <- sortie(etape_adopter_campagne("C0k", source_longs = f_vk, fichier_courts = f_hk)); livk <- lire_corpus_final("C0k"); lk_l <- livk[livk$branche == "long", ]; lk_c <- livk[livk$branche == "court", ]
+mlk <- yaml::read_yaml(FICHIER_LIVRABLE_META("C0k")); rap_k <- readLines(FICHIER_RAPPORT_ADOPTION("C0k")); regk <- lire_registre(DIR_REGISTRE())$lignes; regk <- regk[regk$campagne == "C0k", ]
+a_k <- att_k$df[!duplicated(att_k$df$id_scenario), ]; a_k <- a_k[order(a_k$id_scenario), ]; l_k <- lk_l[order(lk_l$id_scenario), ]; mod_k <- a_k$id_scenario %in% att_k$df$id_scenario[i_tous]
+das_k <- split_das(l_k$diagnostic_associes); tire_k <- nettoyer_das_colle(a_k$diagnostic_associes); sc <- function(i) match(att_k$df$id_scenario[i], l_k$id_scenario)
+ok("adoption + repli (longs) : DAS supprimé à père codable -> REMPLACÉ par le père (M1427 -> M142, à sa place) ; père déjà dans la liste -> DÉDUP (M142 une seule fois) ; aucun ancêtre codable -> RETIRÉ (Z9999) ; les scénarios sans DAS hors kit gardent leurs DAS tels que tirés (au token « NA » près)",
+   nrow(l_k) == nrow(a_k) && identical(l_k$id_scenario, a_k$id_scenario) && sum(mod_k) == 8 && identical(l_k$diagnostic_associes[!mod_k], tire_k[!mod_k]) &&
+     identical(l_k$diagnostic_associes[sc(i_rempl)], sub("M1427$", "M142", tire_k[sc(i_rempl)])) && identical(l_k$diagnostic_associes[sc(i_dedup)], sub(" M1426$", "", tire_k[sc(i_dedup)])) &&
+     identical(l_k$diagnostic_associes[sc(i_mixte)], sub("M1426 M1427$", "M142", tire_k[sc(i_mixte)])) && identical(l_k$diagnostic_associes[sc(i_ret)], trimws(sub("Z9999$", "", tire_k[sc(i_ret)]))) &&
+     all(vapply(das_k[sc(c(i_rempl, i_dedup, i_mixte))], function(v) sum(v == "M142"), integer(1)) == 1L) && !any(unlist(das_k) %in% c("M1426", "M1427", "Z9999", "NA", "")))
+ok("adoption + repli : table des replis au MÉTA (repli_das : code -> repli, n remplacés, n dédupliqués, n retirés faute d'ancêtre, par branche) et au RAPPORT (section D) ; comptes attendus — longs : 4 remplacés, 3 dédupliqués, 2 retirés sur 8 lignes ; courts : les tenues des 2 scénarios fabriqués",
+   { tl <- do.call(rbind, lapply(mlk$repli_das$long$table, function(e) data.frame(code = e$code, repli = if(is.null(e$repli) || is.na(e$repli)) NA_character_ else e$repli, r = e$n_remplaces, d = e$n_dedupliques, x = e$n_retires)))
+     tl <- tl[order(tl$code), ]; mc <- mlk$repli_das$court
+     mlk$repli_das$long$n_remplaces == 4 && mlk$repli_das$long$n_dedupliques == 3 && mlk$repli_das$long$n_retires == 2 && mlk$repli_das$long$lignes_modifiees == 8 &&
+       identical(tl$code, c("M1426", "M1427", "Z9999")) && identical(tl$repli, c("M142", "M142", NA)) && identical(as.integer(tl$r), c(1L, 3L, 0L)) && identical(as.integer(tl$d), c(2L, 1L, 0L)) && identical(as.integer(tl$x), c(0L, 0L, 2L)) &&
+       mc$n_remplaces == length(c_rempl) && mc$n_dedupliques == 0 && mc$n_retires == length(c_ret) && mc$lignes_modifiees == length(c_rempl) + length(c_ret) && grepl("ancêtre codable le plus proche", mlk$repli_das$regle) &&
+       any(grepl("^== D\\. Doctrine kit courant \\(ref_codes_kit : millésime 2025, livraison fixture-neutre\\) — DAS repliés au kit \\(contrôle\\) ; DP INFORMATIF", rap_k)) &&
+       any(grepl("^sejours_longs +DAS hors kit repliés : remplacés par l'ancêtre codable = 4 ; dédupliqués \\(ancêtre déjà dans la liste\\) = 3 ; retirés faute d'ancêtre codable = 2 ; lignes modifiées = 8$", rap_k)) &&
+       any(grepl("^   M1427 +-> M142 +\\(absent du kit\\) : remplacés = 3 ; dédupliqués = 1 ; retirés = 0$", rap_k)) && any(grepl("^   Z9999 +-> \\(aucun\\) +\\(absent du kit\\) : remplacés = 0 ; dédupliqués = 0 ; retirés = 2$", rap_k)) &&
+       any(grepl("^sejours_courts +DAS hors kit repliés : remplacés par l'ancêtre codable = " %+% length(c_rempl) %+% " ;", rap_k)) && any(grepl("DAS hors kit repliés", log_k)) })
+ok("adoption + repli : hash_das INCHANGÉ BIT À BIT (valeur du tiré, DAS hors kit compris — il diffère du hash recalculé sur la liste livrée exactement là où un code a été replié) ; id_profil, id_scenario, variante, graine intouchés ; note hash_das du méta à jour",
+   { cc <- lk_c[order(lk_c$id_scenario, lk_c$diagnostic_associes), ]; ac <- att_kc$df; ids_mod_c <- unique(ids_hk[c(c_rempl, c_ret)])
+     identical(l_k$hash_das, a_k$hash_das) && identical(l_k$id_profil, a_k$id_profil) && identical(as.integer(l_k$variante), as.integer(a_k$variante)) && identical(l_k$graine, a_k$graine) &&
+       identical(l_k$hash_das, hash_das_de(a_k$diagnostic_associes)) && all((hash_das_de(l_k$diagnostic_associes) != l_k$hash_das)[mod_k]) &&
+       setequal(lk_c$id_scenario, ac$id_scenario) && nrow(lk_c) == nrow(ac) && identical(sort(lk_c$hash_das), sort(ac$hash_das)) && identical(sort(lk_c$id_profil), sort(ac$id_profil)) &&
+       all(lk_c$hash_das[lk_c$id_scenario %in% ids_mod_c] != hash_das_de(lk_c$diagnostic_associes[lk_c$id_scenario %in% ids_mod_c])) &&
+       grepl("tels que tirés", mlk$hash_das) && grepl("avant repli des DAS hors kit", mlk$hash_das) && grepl("livrable au kit, hash au tiré", mlk$hash_das) })
+ok("adoption + repli : REGISTRE INCHANGÉ — les lignes de la campagne sont celles de la recette pure sur les DAS tels que tirés (hash_das du tiré inscrit, deux branches) ; vérification livrable / registre verte",
+   meme_contenu(regk[regk$branche == "long", setdiff(names(regk), "date")], att_k$registre[, setdiff(names(regk), "date")]) && meme_contenu(regk[regk$branche == "court", setdiff(names(regk), "date")], att_kc$registre[, setdiff(names(regk), "date")]) &&
+     all(a_k$hash_das[mod_k] %in% regk$hash_das) && isTRUE(mlk$verification_registre$ok))
+ok("adoption + repli : ZÉRO DAS hors kit sur le livrable adopté (controle_kit, deux branches ; méta doctrine_kit$das_au_kit ; rapport « VERT », TOTAL anomalies (DAS hors kit après repli) = 0) ; le DP n'est jamais substitué (diag2 du tiré) ; nb_das recalculé = nombre de DAS de la liste livrée (décrémenté par la dédup et le retrait)",
+   { ikk <- charger_kit("test"); ckk <- controle_kit(livk, ikk); nb_ok <- function(d) !"nb_das" %in% names(d) || identical(as.integer(d$nb_das), lengths(split_das(d$diagnostic_associes)))
+     ckk$das_hors_kit == 0 && isTRUE(mlk$doctrine_kit$das_au_kit) && mlk$doctrine_kit$das_hors_kit_apres_repli == 0 && isTRUE(mlk$doctrine_kit$dp_informatif) && mlk$doctrine_kit$long$das_hors_kit == 0 && mlk$doctrine_kit$court$das_hors_kit == 0 &&
+       any(grepl("^zéro DAS hors kit après repli : VERT$", rap_k)) && any(grepl("^TOTAL anomalies \\(DAS hors kit après repli\\) = 0$", rap_k)) && any(grepl("zéro DAS hors kit après repli : VERT", log_k)) &&
+       identical(as.character(l_k$diag2), as.character(a_k$diag2)) && nb_ok(lk_l) && nb_ok(lk_c) && (!"nb_das" %in% names(lk_c) || mlk$repli_das$nb_das_recalcule$court >= length(c_ret)) })
+ok("adoption + repli : déterministe et idempotente (relance == même livrable, mêmes comptes) ; sans DAS hors kit (C0r) le repli ne touche à rien (table vide, zéro remplacé / dédupliqué / retiré)",
+   { o2 <- sortie(etape_adopter_campagne("C0k", source_longs = f_vk, fichier_courts = f_hk)); m2 <- yaml::read_yaml(FICHIER_LIVRABLE_META("C0k")); mr <- yaml::read_yaml(FICHIER_LIVRABLE_META("C0r"))
+     meme_contenu(lire_corpus_final("C0k"), livk) && identical(m2$repli_das, mlk$repli_das) && mr$repli_das$long$n_remplaces + mr$repli_das$long$n_dedupliques + mr$repli_das$long$n_retires + mr$repli_das$court$n_remplaces + mr$repli_das$court$n_dedupliques + mr$repli_das$court$n_retires == 0 &&
+       length(mr$repli_das$long$table) == 0 && isTRUE(mr$doctrine_kit$das_au_kit) })
 
 # ---- DOCTRINE KIT COURANT (§27) : projet ISOLÉ sous le kit RÉDUIT ALLÉGÉ (Q109, §27.16 — un cas réel par chemin : K802 interdit en DP
 # seulement, I500 / E669 pères interdits, E6601-2 supprimés, E1198 absent, N083 interdit en DAS seulement). Même déroulé que le projet
