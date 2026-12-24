@@ -2881,3 +2881,496 @@ variantes existantes du kit fixture (`reduit`, `neutre`, `collisions`) : non mod
   `FORCER_REFS` (Q115) puis chunk `adoption` de 03 sur les mêmes sources (réécriture idempotente, registre inchangé). Je
   propose le même régime que Q108 / Q110 : la table des replis du rapport réel (attendu : M1426 / M1427 → M142, M1467 →
   M146, 6 970 DAS ; tout autre code replié ou RETIRÉ faute d'ancêtre) est examinée ensemble avant de livrer. D'accord ?
+
+---
+
+## 29. Chantier « refonte de la construction mdp / diag2 — référentiel Z sans DR »
+
+**Objet.** Remplacer la règle de construction de `mdp` / `diag2` (six copies : `utils.R` ×3, anciennes ; `etapes.R` ×3,
+dans `prep_data`) par une règle pilotée par le référentiel `referentiels/z_sans_dr.csv` (doctrine des codes Z en DP, issue
+de la revue qualité des CRH générés). Commit de base : `5035c67`. **État de cette section : chantier LIVRÉ en local** (non poussé) —
+ouverture (29.1 à 29.6 : vérifications, mapping proposé AVANT implémentation, inventaire, briques pures, mesure), puis
+complément au brief (29.7), arbitrages d'architecture du 2026-12-24 (29.8), branchement de bout en bout (29.9 à 29.11),
+valeurs figées (29.12), écarts (29.13), coût de bascule (29.14), tests (29.15), vérifications (29.16), questions (29.17).
+
+### 29.1 Ouverture : vérification des référentiels
+
+| Fichier | Constat |
+|---|---|
+| `referentiels/z_sans_dr.csv` | présent ; **638 lignes** (+ en-tête) ; colonnes `code, libelle, verdict, justification` ; 0 code dupliqué, 0 verdict vide ; tous les codes au motif `Z..` (2 à 3 caractères : Z21, Z33 ; 496 à 4 ; 94 à 5 ; 46 à 6, dont 6 à extension « + ») ; **29 verdicts distincts** |
+| `referentiels/symptomes_hors_r.csv` | présent ; 4 préfixes (M54, M255, M796, M791) ; colonnes `prefixe, libelle, justification` |
+| `referentiels/z_sans_dr.md` | présent, relu : cohérent avec le brief (cinq actions, règle T7, Z admis en DR, R52.1x, « personne n'arbitre dans le code ») |
+
+**Constat bloquant pour le versionnement** : `.gitignore` porte `*.csv` (l.16) — les deux CSV déposés étaient donc IGNORÉS
+par git (seul `z_sans_dr.md` apparaissait non suivi). Un référentiel déclaré dans `config.R` doit être versionné (la CI
+le lit). Exception ajoutée : `!referentiels/*.csv` → **Q137**.
+
+Déclarés dans le bloc des chemins de `config.R` : `PATH_Z_SANS_DR`, `PATH_SYMPTOMES_HORS_R`. Version : cf. 29.5 et Q128.
+
+### 29.2 ÉTAPE 1 — Proposition de mapping verdict → action (AVANT implémentation)
+
+Actions machine : `DR_REQUIS`, `SANS_DR`, `REQUALIFIER`, `QUARANTAINE`, `A_ARBITRER` (traité comme `QUARANTAINE`).
+Principe tenu dans le code (`MAPPING_VERDICTS_Z`, helpers) : **seuls les verdicts sans ambiguïté reçoivent leur action ;
+tout verdict ambigu est `A_ARBITRER` tant que sa question n'est pas tranchée** (aucune interprétation silencieuse). La
+colonne « proposition » ci-dessous est ce que je propose de retenir une fois la question levée.
+
+| # | Verdict (texte du CSV, abrégé) | Codes | Action posée | Proposition / question |
+|---|---|---|---|---|
+| 1 | sans DR (Z autonome) | 458 | `SANS_DR` | — |
+| 2 | DR requis | 59 | `DR_REQUIS` | — |
+| 3 | quarantaine | 14 | `QUARANTAINE` | — |
+| 4 | quarantaine — pas clair pour l'instant | 2 (Z298, Z299) | `QUARANTAINE` | — |
+| 5 | à arbitrer (non tranché) | 2 (Z710, Z717) | `A_ARBITRER` | — |
+| 6 | Z autonome admis (conseil génétique, couple sain) | 1 (Z315) | `SANS_DR` | — |
+| 7 | catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier | 16 (Z03x, Z04x) | `REQUALIFIER` | — (brief : Z03 / Z04) |
+| 8 | requalifier si maladie établie ; Z autonome « suspicion infirmée » si symptôme | 3 (Z04800, Z04801, Z04880) | `REQUALIFIER` | — (Z04 : même règle) |
+| 9 | requalifier : la maladie passe en DP, contexte « bilan préopératoire » dans le narratif | 1 (Z04802) | `REQUALIFIER` | — ; sans DR, la règle Z04 en fait un Z autonome « suspicion infirmée » : libellé impropre pour un bilan préopératoire → Q124 |
+| 10 | requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR | 10 (Z35x) | `REQUALIFIER` | action claire (brief : Z35) ; MAIS le sort du « DR vide » diverge entre verdict et brief → **Q122** |
+| 11 | DR requis (la maladie étudiée par le protocole) ; volontaire sain = enrichissement futur | 1 (Z006) | `DR_REQUIS` | — |
+| 12 | DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage | 5 (Z53x) | `DR_REQUIS` | — |
+| 13 | DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR | 6 (Z40x) | `DR_REQUIS` | — (Z80 admis par la règle des doubles Z) |
+| 14 | DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp | 8 (Z31x) | `DR_REQUIS` | — ; clause « N97/N46 » non contrôlée → Q124 |
+| 15 | mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR | 9 (Z43x) | `SANS_DR` | le comportement décrit (DR maladie → gardé ; DR vide → Z autonome) est exactement celui de `SANS_DR` |
+| 16 | Z94 s'impose en DP (S2) ; Z autonome admis ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x / Z51.2 × Z94) → requalifier DP = Z94 | 16 (Z94x) | `SANS_DR` | idem ; la clause « doubles Z » concerne Z94 en DR → **Q125** |
+| 17 | DR requis (extension doctrine famille Z45/Z46 — à confirmer) \| T7 : maladie causale guérie → Z autonome sans DR ; pose initiale → DP = la maladie (à instruire en P4) — et ses 7 variantes par code (Z450, Z453, Z4580, Z4584, Z4588, Z466, Z468) | 18 | **`A_ARBITRER`** | **Q120** : `DR_REQUIS` (un séjour sans DR est écarté) ou `SANS_DR` (sans DR = Z autonome, lecture T7 du `.md`) ? Les deux moitiés du verdict se contredisent sur le « DR vide » |
+| 18 | règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR | 6 (Z420, Z422-4, Z428-9) | **`A_ARBITRER`** | **Q121** : `REQUALIFIER` ou `DR_REQUIS` ? Le couple (DP, DR) seul ne dit pas lequel des deux cas on a |
+| 19 | DR requis (T5) : Z85.3 si mastectomie pour tumeur, Z90.1 hors tumeur ; C50 actif → requalifier / filtrer | 1 (Z421) | `DR_REQUIS` | Z85.3 / Z90.1 admis par les doubles Z ; clause « C50 actif » non exprimable → Q124 |
+| 20 | DR requis : maladie allergique chronique, ou Z88.x / Z91.0 en DR ; filtre amont des T78.x | 1 (Z516) | `DR_REQUIS` | clause « filtre des T78.x » non exprimable (T78 est une maladie valide au sens des définitions) → Q124 |
+| 21 | mis de côté — statu quo, à investiguer au national (GHM / actes) | 1 (Z718) | **`A_ARBITRER`** | **Q123** : « statu quo » = l'ancienne règle, ou quarantaine ? |
+
+Total : 638 codes — `SANS_DR` 484, `DR_REQUIS` 81, `REQUALIFIER` 30, `QUARANTAINE` 16, `A_ARBITRER` 27 (2 du CSV + 25
+verdicts ambigus en attente : Q120, Q121, Q123).
+
+### 29.3 Inventaire des consommateurs de `diag2` (ce que « diag2 nullable » touche)
+
+Lecture du code, avant tout changement — 124 occurrences de `diag2` dans `helpers.R` / `etapes.R` / `tirage.R` / `config.R`.
+
+| Consommateur | Usage de `diag2` | Effet d'un `diag2` vide |
+|---|---|---|
+| `prep_data` (SQL, 3 copies) | colonne construite | la règle doit vivre en SQL (dbplyr : Teradata réel, SQLite en test) : le référentiel doit être joint en base, ou la règle écrite en `case_when` traduisible |
+| Identité : `PIVOTS_LONGS`, `PIVOTS_COURTS` (recettes `id_v1`, `id_courts_v1`) | `diag2` est un pivot ; `mdp` n'en est PAS un | la recette colle `""` pour NA : tous les Z autonomes d'une même strate deviennent UN profil, quel que soit le Z → **Q129** |
+| Habillage : `COLS_ADMIN = mode_entree, mode_sortie, mdp` ; `ref_v_admin_*` par strate incluant `diag2` | **`mdp` est TIRÉ avec la tenue**, après le tirage des DAS | « les quotas par DP des Z autonomes portent sur le mdp » : le `mdp` n'existe pas encore à la sélection → **Q129** |
+| Catalogue partitionné : `lettre = substr(diag2, 1, 1)`, `part_<L>.parquet`, sélection lettre par lettre | clé de partition | une part « NA » à créer et à lire partout |
+| Sélection : quotas par `diag2` (`quota_dp`, `quota_dp_fixe` par lettre, plafonds DPEC), `dp_admis_kit(diag2)` | clé de quota ; contrôle du DP au kit | NA n'est pas « admis en DP » : le profil serait exclu comme DP interdit |
+| Typologie DPEC / TPEC (`typologie_sejour`) | `dp <- diag2` dans les règles | règles sur le DP muettes pour un Z autonome |
+| Références de DAS : `ref_das_aigu`, `ref_das_chronique` (strates par `diag2`), `filter(diag2 == diag)` au tirage | clé de strate | `NA == NA` vaut NA : aucune complétion trouvée ; en SQL une jointure sur NULL n'apparie rien |
+| Conversion E669, `ref_substitution_imprecis` | portent sur `diag2` | sans objet si vide |
+| Registre (`par_diag2`), livrable (`diag2`, `lettre`), rapports (`n_distinct(diag2)`, top par DP), `controle_kit` (DP) | colonnes et agrégats | « DP hors kit » compterait les vides |
+
+### 29.4 Mesure demandée Q-b — `mdp` vides : hors de ce dépôt
+
+**Résolue autrement (complément au brief, 2026-12-24).** Le livrable C1 certifié (8/12, patché) contient ZÉRO `mdp` vide,
+mesuré le 24/12 sur les deux branches. Les 2 847 lignes observées viennent d'un fichier aval (pool GenProfile) ou antérieur
+au re-habillage : **hors de ce dépôt, fichier d'origine à identifier côté aval.** Aucune investigation de l'habillage des
+courts n'est menée ici. (Une première rédaction de cette sous-section avançait une hypothèse sur les courts historiques de
+C1 ; elle est retirée : la mesure la contredit.)
+
+### 29.5 Ce qui a été fait à l'ouverture (avant branchement — état historique, complété par 29.7 à 29.9)
+
+- `.gitignore` : exception `!referentiels/*.csv` (Q137) ; les deux CSV et `z_sans_dr.md` entrent au dépôt.
+- `config.R`, bloc des chemins : `PATH_Z_SANS_DR`, `PATH_SYMPTOMES_HORS_R`, `VERSION_Z_SANS_DR`, `VERSION_SYMPTOMES_HORS_R`
+  (« 2026-12 », version déclarée — Q128). Rien n'est lu au chargement de la config.
+- `helpers.R`, section N (pure, sans base) :
+  - `lire_z_sans_dr`, `lire_symptomes_hors_r` : lecture validée (colonnes, codes Z uniques, verdict non vide ; arrêt explicite
+    sinon), codes normalisés à la forme PMSI, colonne `action` dérivée par `MAPPING_VERDICTS_Z` (les 18 verdicts sans
+    ambiguïté de 29.2, au texte exact) ; **tout verdict absent du mapping vaut `A_ARBITRER`** et est listé
+    (`verdicts_non_mappes`) — y compris un verdict nouveau d'une future version du CSV ; `empreinte_doctrine` (empreinte de
+    contenu, ordre indifférent).
+  - `est_symptome`, `est_maladie_valide` : les DÉFINITIONS du brief (chapitre XVIII ou préfixe de `symptomes_hors_r.csv` ;
+    exception R52.1x ; maladie valide = chapitres I à XIX hors symptômes).
+  - **`construire_mdp_diag2(dp, dr, z_ref, prefixes_symptomes)`** : LA fonction unique de la règle (ÉTAPE 2 du brief), qui
+    rend par séjour `mdp`, `diag2`, `requalif`, `das_obligatoire`, `cas` (conforme / z_autonome / requalifie / ecarte),
+    `motif_ecart`, `action`, `dr_perdu` (mesure Q-a). Chaque ligne reçoit une décision, sinon arrêt.
+  - `effectifs_regle_z` : effectifs par cas, écartés par motif et par code, compteur Q-a, pondération.
+- Documentation : `referentiels/z_sans_dr.md` lié depuis la carte du dépôt de `VISITE_GUIDEE.md` et depuis la table du
+  `README.md` (ligne `referentiels/`).
+- Tests (`tests/test_helpers.R`, +12) : présence / forme / versionnement des référentiels et liens de doc ; mapping et ses
+  effectifs ; lecture (erreurs, verdict inconnu, empreinte) ; définitions ; la règle, branche par branche (DP hors Z,
+  `SANS_DR`, `DR_REQUIS`, `REQUALIFIER` dont Z35 et Z03 / Z04, quarantaine / à arbitrer / hors référentiel, doubles Z, DR hors
+  champ, décision exhaustive sur la grille de tous les codes du référentiel × 10 formes de DR) ; effectifs.
+
+**Écarts au brief à l'ouverture (levés depuis par les arbitrages : 29.8, 29.9).**
+- **La règle n'est PAS branchée dans l'extraction** : les six copies de l'ancienne règle sont intactes, aucune colonne
+  nouvelle ne circule, aucun sidecar ne trace encore la version. Motif : Q129 à Q133 (identité des profils, place de `mdp`).
+  La fonction est écrite en R vectorisé ; son passage dans `prep_data` (SQL) se fera par jointure du référentiel en base ou
+  par collecte, selon la réponse à Q131.
+- Choix faits DANS la fonction là où le brief se tait ou se contredit, chacun porté en question et isolé dans le code :
+  ordre des doubles Z (Q125), Z absent du référentiel (Q126), DR hors champ (Q127), Z35 sans DR (Q122, paramètre).
+- Un séjour `SANS_DR` dont le DR est un symptôme est ÉCARTÉ (lecture littérale : « sinon appliquer la règle des doubles
+  Z », qui écarte ce qui n'est pas un Z admis) — et non rendu Z autonome.
+
+### 29.6 Mesure sur la base démo À L'OUVERTURE (avant les fixtures Z ; tableau courant : 29.11)
+
+La règle appliquée aux tables `fixe` de la base démo (`demo/creer_base_demo.R`, 3 millésimes, 12 006 séjours), SANS
+branchement — lecture seule, base générée hors dépôt :
+
+| Branche | Séjours | Conformes | dont DP en Z | Z autonomes | Requalifiés | Écartés |
+|---|---|---|---|---|---|---|
+| longs (durée ≥ 3) | 7 211 | 7 211 | — | 0 | 0 | 0 |
+| courts (durée 0–2) | 4 795 | 4 795 | — | 0 | 0 | 0 |
+| **total** | **12 006** | **12 006** | 1 517 (Z511 + C189) | **0** | **0** | **0** |
+
+Écartés par motif : aucun. Compteur Q-a (DP hors Z à DR rempli) : 0. `mdp` et `diag2` rendus par la nouvelle règle :
+IDENTIQUES à l'ancienne sur les 12 006 séjours. **La base fictive n'exerce donc aucune des branches nouvelles** (son seul
+DP en Z est Z511, toujours avec DR = C189) : le tableau demandé est vide de sens tant que Q132 n'est pas tranchée.
+
+### 29.7 Complément au brief (2026-12-24) : listes en référentiel, consommateurs nommés, fixtures
+
+- **Listes en référentiel, pas en dur.** Deux fichiers créés, sur le modèle de `symptomes_hors_r.csv` (colonnes `prefixe,
+  libelle, justification`) : `referentiels/z_admis_en_dr.csv` (Z80, Z85, Z8670, Z88, Z901, Z910, Z94 — un préfixe vaut le
+  code et ses subdivisions) et `referentiels/symptomes_maladie_valide.csv` (R521). Déclarés en config (`PATH_*`,
+  `VERSION_*`, regroupés dans `CHEMINS_DOCTRINE_Z` / `VERSIONS_DOCTRINE_Z`), lus et validés par `lire_doctrine_z`, qui rend
+  LE lot de doctrine (les quatre référentiels + leur trace : version déclarée et empreinte de contenu). `construire_mdp_diag2`
+  ne reçoit plus que ce lot : plus aucune liste de codes dans le code. Restent en constantes nommées les CATÉGORIES que le
+  brief cite lui-même dans l'énoncé de la règle (Z03 / Z04 « suspicion infirmée », Z35 « DAS obligatoire », Z08 / Z09 × Z94).
+- **Q-b** : hors de ce dépôt (29.4), rien d'autre.
+- **Consommateurs de `diag2` nullable** : traités un à un, 29.10.
+- **Générateur fictif** : enrichi (29.11) — c'est la réponse à Q132.
+
+### 29.8 Contexte de doctrine et arbitrages du 2026-12-24 (Q129, Q130, Q131 tranchées)
+
+**Contexte (à garder en tête pour tout chantier ultérieur).** Sous l'ancienne règle, le code Z d'un séjour « Z sans DR »
+était dans `diag2` : il faisait partie de l'IDENTITÉ du profil (pivot, recette `id_v1`). La nouvelle règle le déplace vers
+`mdp`, qui est une colonne d'habillage : il sortait de l'identité **par accident**. Or ce Z est le SUJET du séjour (une
+stomie à soigner n'est pas un bilan de greffe). **Principe général : l'identité suit le sujet clinique du document ;
+l'habillage suit la tenue.** Les recettes `id_v1` et `id_courts_v1` restent INCHANGÉES (aucun impact rétroactif) : c'est la
+sélection et l'empreinte anti-doublon qui rendent au Z son rôle discriminant.
+
+**Q1 (Q129) — OPTION 2 ACTÉE : le `mdp` d'un Z autonome est tiré dès la sélection.**
+- *Table de comptage dédiée* `ref_z_autonomes` : strate × code Z × effectif réel, fabriquée depuis `prep_data` (ce n'est
+  pas un champ de `v_admin`). Référence à part entière du magasin `10_references` (`NOMS_REFS`, méta, garde de version,
+  statut **interne**), seuillée comme les autres (`n > SEUIL_PIVOT` → Q138). Longs : `AN_REF`, `DUREE_LONGS`, strate
+  `mode_hospit × sexe × age × cage × racine × ghm2` ; courts : `ANS_COURTS`, `DUREE_COURTS`, strate
+  `mode_hospit × sexe × cage × ghm2 × duree` — les périmètres des photographies admin.
+- *À la sélection* (`poser_z_autonomes`) : chaque profil sans `diag2` est éclaté en UNE ligne par code Z de sa strate,
+  son poids réparti au prorata des effectifs réels ; la ligne porte `mdp_pose` (le Z) et `dp_quota` (le Z ; `diag2` pour
+  les autres profils). Les quotas « par DP » de `quota_dp_fixe` portent sur `dp_quota` : **chaque code Z est un DP à part
+  entière**. `diag2` reste vide. Un Z non admis au kit (`ref_codes_kit` : codable et non interdit en DP) n'est jamais posé ;
+  un profil dont la strate ne connaît aucun Z n'est pas sélectionnable (compté, imprimé). Courts : même pose, AVANT la
+  répartition du budget au poids.
+- *À l'habillage* (`habiller_admin`) : les tenues candidates sont filtrées sur le `mdp` déjà posé (clé interne à tous les
+  niveaux de repli) ; une tenue d'un autre Z n'est jamais tirée ; un scénario sans `diag2` et sans `mdp` posé arrête
+  l'étape.
+- *Empreinte anti-doublon* : pour un Z autonome, `hash_das` = hash(« `mdp:<Z>|` » + DAS triés) ; inchangé pour tout autre
+  scénario. Les lignes d'un même `id_profil` (même profil, Z différents) reçoivent des plages de variantes disjointes
+  (`decaler_variantes_partagees`) : `id_scenario = id_profil-variante` reste unique.
+- Le `mdp` en code se valide contre le kit au contrôle du livrable (`mdp_hors_kit`, compté au TOTAL anomalies).
+
+**Q2 (Q130) — OPTION 1 ACTÉE : tenue d'habillage.** `requalif` et `das_obligatoire` sont photographiés dans
+`ref_v_admin_*` et tirés AVEC la tenue, au poids réel (comme `mdp`). Le code de `das_obligatoire` (Z35.x) est ajouté aux
+DAS à l'habillage s'il n'y est pas ; `nb_das` est recalculé ; **`hash_das` reste celui du tirage** (« livrable au kit, hash
+au tiré », §28). Contrôle du livrable : tout `das_obligatoire` figure dans `diagnostic_associes` (ligne au rapport §5c,
+compté au TOTAL anomalies). Dictionnaire des colonnes : `requalif` en famille **traçabilité** (→ Q141), note au méta
+« JAMAIS dans un prompt de génération » ; `das_obligatoire` avec l'habillage, documenté comme mécanique générique (méta du
+livrable : `notes_colonnes`).
+
+**Q3 (Q131) — OPTION 1 ACTÉE : à l'extraction.** `prep_data` ne transmet que les séjours gardés. Les écartés sont comptés
+au méta d'extraction par MOTIF × CODE DP avec effectifs, motifs puis codes triés par volume décroissant (liste de travail
+du médecin DIM) : `00_partiels/_meta.yaml`, champ `regle_z` par année ; repris au méta des références. Méta interne : pas
+de seuil ; **si ce tableau sort un jour de la plateforme, les effectifs < 11 sont à masquer** (note écrite au méta,
+`note_diffusion`, et à `RUN.md`). « Recyclable » = ré-extractible sous une version suivante du CSV. Aucune règle
+d'arbitrage en dur.
+
+### 29.9 Le branchement : ce qui change
+
+**Extraction (`etapes.R`).**
+- Les trois copies de l'ancienne règle sont retirées de `prep_data`. En fin de chaîne : `appliquer_regle_z(an)` — les
+  couples (DP, DR) DISTINCTS et leurs effectifs sont collectés (agrégat, aucune donnée au grain séjour), LA fonction pure
+  (`construire_mdp_diag2`, via `decisions_regle_z`) décide pour chaque couple, la table de décision des seuls DP en Z est
+  déposée en table temporaire (`regle_z_tmp`) et jointe en base sur (dp, DR — chaîne vide si absent) ; les séjours écartés
+  sont filtrés. Pour un DP hors Z la règle est l'identité, posée par l'absence d'appariement — et VÉRIFIÉE couple par
+  couple (arrêt sinon : la table et la fonction ne peuvent pas diverger). `prep_data` porte deux colonnes de plus
+  (`requalif`, `das_obligatoire`). Deux tables temporaires par appel (`prep_brut_tmp`, `regle_z_tmp`).
+- Trace : effectifs de la règle par année au méta des partiels et des références ; signature de la doctrine (version
+  déclarée + empreinte de chaque CSV) = clé `doctrine_z` des QUATRE magasins (`CLES_MAGASINS`) : un CSV modifié, ou une
+  version incrémentée, met les magasins en écart (régénération, 29.14). Tracée aussi au méta du livrable (`contrat_diag2`).
+- `utils.R` (ancien `prep_data` d'héritage, masqué par celui d'`etapes.R`, jamais exécuté ni testé) : mêmes trois copies
+  retirées, même appel — pour qu'il ne reste AUCUNE copie de l'ancienne règle dans le code vivant (→ Q146).
+- Références : `fabrique_z_autonomes` (+ `FABRIQUES_REFS`, `NOMS_REFS`, `REFS_COURTS`) ; photographies `ref_v_admin_*` : +
+  `requalif`, `das_obligatoire`.
+
+**Sélection, tirage, habillage.** Voir 29.8 (Q1, Q2). En modes historiques (`quota_dp`, `catalogue_complet`) le Z n'est
+pas posé à la sélection : les profils sans diag2 forment UN groupe « sans DP », et un Z est tiré par scénario au poids de
+`ref_z_autonomes` juste avant l'habillage (`tirer_z_autonomes`) → Q139.
+
+**Registre.** `registre_depuis_chunks` / `registre_depuis_courts` inscrivent le `hash_das` PORTÉ par le scénario (celui
+du tirage) ; ils ne le recalculent plus sur les DAS du livrable que pour un corpus qui n'en porte pas (rétro-inscription),
+et alors étendu au Z pour un scénario sans diag2 (`hash_das_tire`). Sans cela le registre recevait un hash sans le Z (deux
+Z, mêmes DAS : doublon) ou avec le Z35 ajouté. Défaut trouvé par la suite de bout en bout, corrigé dans ce chantier.
+
+**Catalogue.** Les profils sans diag2 vont dans une part dédiée, `part_0.parquet` (`LETTRE_SANS_DIAG <- "0"`,
+`lettre_de(NA)`), reconnue par la réorganisation. Toutes les comparaisons de codes passent par `meme_code` (deux vides
+sont égaux, un vide n'égale aucun code — jamais de NA dans un filtre).
+
+**Livrable.** `diag2` NULLABLE (méta : `contrat_diag2`, note de la famille diagnostics) ; deux colonnes de plus dans les
+deux branches (`requalif`, `das_obligatoire` ; branche longs : 36 → 38 colonnes) ; contrôles kit étendus (`mdp_hors_kit`,
+`das_obligatoire manquants`, « DP vides (Z autonomes) » en information).
+
+### 29.10 Les consommateurs de `diag2` nullable, un à un (complément, point 3)
+
+| Consommateur | Traitement |
+|---|---|
+| `id_v1`, `id_courts_v1` | INCHANGÉES (elles normalisaient déjà NA → `""`) ; valeurs de test en dur intactes. Un profil sans diag2 par strate ; le Z le distingue à la sélection et dans `hash_das` (Q1) |
+| `ref_v_admin_*` | dérivent de `prep_data` : même règle par construction ; test dédié (tenues photographiées = tenues de `prep_data` dans la strate des fixtures, aucune tenue de séjour écarté) |
+| Typologie DPEC / TPEC | NA-sûre : un Z autonome n'a pas de DP, les règles sur le DP ne s'appliquent pas, il reçoit la classe par défaut de son GHM (→ Q145) |
+| `ref_substitution_imprecis` | porte sur les DAS (catégorie, cage, sexe) : un DP vide n'y entre pas ; rien à sauter |
+| Références de DAS (`ref_das_aigu`, `ref_das_chronique`) | la strate « diag2 vide » existe comme une autre (agrégation en base : NULL forme un groupe) ; au tirage, filtre par `meme_code` |
+| Kit | DP vide : rien à valider (`dp_admis_kit(NA)` vrai, `motif_dp_kit(NA)` vide), compté en information ; le `mdp` en code se valide contre `ref_codes_kit` (→ Q147) |
+| Catalogue partitionné, sélection par lettre | part « 0 » |
+| Registre, rapports | agrégats par DP : le groupe « sans DP » apparaît comme tel |
+| Méta du livrable | `contrat_diag2` (nullable, note, signature de la doctrine) + note de famille |
+
+### 29.11 Base fictive : `FIXTURES_Z`, et le tableau des effectifs de la démo
+
+`demo/generateur_donnees_fictives.R` : bloc `FIXTURES_Z`, un cas par branche de la règle, dans une strate propre (GHM
+`23M201`, femme, 45 ans, dernier millésime), DAS fixes (E785, J449, N189, F172). Cas gardés : 8 séjours chacun (4 longs,
+4 courts) ; cas écartés : 2 séjours ; mesure Q-a : 1 séjour. L'état du générateur aléatoire est sauvegardé puis restauré
+autour du bloc : **toutes les tables hors fixtures sont identiques à celles d'avant le chantier** (vérifié table par table,
+et rejoué dans la suite par le bras témoin, 29.12). Kit fixture : + les codes des fixtures.
+
+Tableau des effectifs de la démo (millésime 2026 ; 2017 et 2020 : tous conformes), relevé au méta d'extraction :
+
+| Branche de la règle | Fixture | Résultat | Séjours 2026 |
+|---|---|---|---|
+| DP hors Z | (séjours aléatoires) | conforme : `mdp` = DP, `diag2` = le DP | 2 848 |
+| — dont DP hors Z à DR rempli (mesure Q-a) | J449 + I10 | conforme, DR non repris (compté) | 1 |
+| `DR_REQUIS`, DR maladie | Z511 + C189 (séjours aléatoires) | conforme : `mdp` = Z511, `diag2` = C189 | 431 |
+| `SANS_DR`, DR maladie | Z940 + N185 | conforme : `mdp` = Z940, `diag2` = N185 | 8 |
+| Double Z, DR dans la liste des Z admis | Z421 + Z853 | conforme : `mdp` = Z421, `diag2` = Z853 | 8 |
+| `SANS_DR`, DR vide | Z431 | Z autonome : `mdp` = Z431, `diag2` vide | 8 |
+| `REQUALIFIER` Z03 / Z04, DR vide | Z038 | Z autonome « suspicion infirmée » | 8 |
+| `REQUALIFIER`, DR maladie | Z038 + K359 | requalifié : `diag2` = K359, `requalif` = Z038 | 8 |
+| `REQUALIFIER` Z35, DR maladie | Z350 + O244 | requalifié + `das_obligatoire` = Z350 | 8 |
+| Double Z, Z08 / Z09 × Z94 (S2) | Z090 + Z940 | requalifié : `mdp` = Z940, `diag2` vide, `requalif` = Z090 | 8 |
+| Écarté — DR requis absent | Z511 | écarté | 2 |
+| Écarté — DR symptôme | Z511 + R53 | écarté | 2 |
+| Écarté — requalification sans maladie en DR | Z350 | écarté | 2 |
+| Écarté — double Z non admis | Z511 + Z512 | écarté | 2 |
+| Écarté — quarantaine | Z712 | écarté | 2 |
+| Écarté — à arbitrer (verdict non tranché ou non mappé) | Z450 + I495 | écarté | 2 |
+| Écarté — DP en Z absent du référentiel | Z370 | écarté | 2 |
+| Écarté — DR hors champ | Z511 + W19 | écarté | 2 |
+| **Total extrait 2026** | | 3 295 conformes (dont 447 à DP en Z), 16 Z autonomes, 24 requalifiés, 16 écartés | **3 351** |
+
+Toutes les lignes sont > 0. 2017 : 3 248 séjours, 2020 : 3 290, tous conformes (DP en Z : 405 et 396). La ligne « Z511 +
+C189 » est obtenue par différence (447 − 8 − 8). Campagne de démonstration : 2 102 scénarios (255 longs, 1 847 courts),
+160 profils, `TOTAL anomalies = 0` ; le profil sans diag2 y est posé sous trois codes Z (Z038, Z431, Z940), chacun un groupe
+de quota. Avant le chantier : 278 longs, 1 833 courts — l'écart vient des groupes de quota en plus (moins de variantes par
+DP à budget constant) et des pivots courts des fixtures.
+
+### 29.12 Valeurs figées de la suite : justification AVANT toute nouvelle valeur (procédure CLAUDE.md §3)
+
+Rédigé AVANT d'avoir lu la moindre nouvelle valeur d'empreinte (la passe qui la calcule tournait encore).
+
+**Ce qui peut légitimement changer, et pourquoi.** Le chantier touche la base fictive (16 cas `FIXTURES_Z`, 73 séjours, tous
+dans une strate qui leur est propre : GHM `23M201`, femme, 45 ans, dernier millésime) et le schéma du livrable (deux
+colonnes). Trois mécanismes, et trois seulement, peuvent faire bouger une valeur figée :
+
+1. **des profils en plus** : les fixtures gardées créent 5 profils longs (diag2 K359, N185, O244, Z853, et le profil sans
+   diag2) et 5 pivots courts. En campagne, chaque DP nouveau — et chaque code Z posé — est un groupe de quota de plus : la
+   sélection compte des lignes en plus, le découpage en chunks se décale, donc le tirage des DAS de TOUS les profils change
+   (les graines de tirage dépendent du rang du chunk) ;
+2. **deux colonnes en plus** dans les deux branches du livrable (`requalif`, `das_obligatoire`) : toute empreinte de
+   contenu qui inclut les noms de colonnes change, même à lignes identiques ;
+3. **un DAS en plus** sur les scénarios habillés par une tenue requalifiée Z35 (`diagnostic_associes`, `nb_das`).
+
+**Ce qui NE doit PAS changer.** Les recettes `id_v1` et `id_courts_v1` (aucune ligne de leur code n'est touchée ; leurs
+valeurs de test en dur sont intactes) ; les identifiants, les pivots, les graines et les poids de tout profil hors de la
+strate des fixtures ; la doctrine de tirage.
+
+**Preuves posées dans la suite, sans recopier aucune valeur.**
+
+- *Catalogue, `id_profil`, tirable courts, identifiants courts* : les quatre empreintes figées avant le chantier doctrine
+  kit (`a396c5fb7de23ada`, `18d3332291bb9cac`, `51e8e8ba359cd8e0`, `18386489d3546c0a`) sont **conservées telles quelles** et
+  affirmées sur le catalogue et le tirable HORS de la strate des fixtures (1 047 profils, 165 pivots, 17 graines vides) ; la
+  suite affirme en plus que les fixtures n'ajoutent que 5 profils et 5 pivots, aux identifiants distincts.
+- *Identité avec les anciens scripts* (`tests/ancien_20260914/`, INTACT — ils portent l'ancienne règle en ligne) : rejouée
+  sur un **bras témoin**, copie de la base privée des seuls séjours `FIXTURES_Z` (= la base d'avant le chantier, table pour
+  table). Ancien et nouveau flux y sont identiques bit à bit (catalogue, références, tirable, sélection, chunks, scénarios
+  longs) : là où la règle ne mord pas, rien ne bouge. Et la suite affirme que, hors de la strate des fixtures, le catalogue
+  et le tirable de la base complète sont exactement ceux du témoin.
+- *Comptes figés* : volume de la session « diagnostic » 120 → 130 (8 DP × quota 15 → 13 DP × quota 10 : les 4 DP des fixtures
+  et le groupe sans diag2) — valeur DÉDUITE de la règle des quotas, pas constatée ; le bras témoin garde 120.
+
+**Empreinte canonique de la branche longs (C2, `a54029641743361a`, 54 lignes × 36 colonnes).** Elle DOIT changer : la
+campagne C2 de la fixture reçoit les mécanismes 1 et 2 (colonnes : 36 → 38 ; quotas : des groupes en plus en population
+adulte). Elle ne peut pas être affirmée « hors fixtures » comme le catalogue, parce que le tirage dépend du rang des chunks.
+**Preuve que rien d'autre ne la fait changer** : la suite complète est rejouée une fois, hors dépôt, sur la base du bras
+témoin ; l'empreinte de la branche longs de C2, privée des deux colonnes nouvelles, doit y valoir exactement
+`a54029641743361a`. Résultat de cette contre-épreuve et nouvelle valeur proposée : 29.16 — la nouvelle valeur n'entre dans
+la suite qu'après cette contre-épreuve, et reste soumise à décision explicite (**Q144**).
+
+### 29.13 Écarts (au brief, aux scripts d'origine, aux comportements antérieurs)
+
+**Au brief et à ses compléments.**
+- Les verdicts ambigus du CSV restent `A_ARBITRER` (écartés, comptés) tant que Q120, Q121 et Q123 ne sont pas tranchées :
+  25 codes. Les clauses propres à un code (Q124) sont ignorées. Choix isolés dans la fonction et portés en question :
+  ordre des doubles Z (Q125), Z absent du référentiel (Q126), DR hors champ (Q127), Z35 sans DR écarté (Q122).
+- Un séjour `SANS_DR` dont le DR est un symptôme est ÉCARTÉ (lecture littérale du brief), non rendu Z autonome.
+- Modes historiques de sélection : pas de quota par code Z (Q139).
+- `requalif` est rangée en famille « traçabilité » (l'arbitrage dit « traçabilité / audit » : Q141).
+- Un DAS obligatoire est ajouté sans consulter le kit ; s'il était hors kit, le contrôle du livrable le compterait en
+  anomalie (Q142). Les longs RE-HABILLÉS à l'adoption d'un corpus historique portent les deux colonnes mais ne reçoivent
+  pas le DAS obligatoire (on ne touche pas aux DAS d'un corpus adopté) : contrôle informatif à l'adoption (Q143).
+
+**Aux scripts d'origine (règle d'or, `VISITE_GUIDEE.md` §7).** C'est L'ÉCART du chantier, nommé et tracé : la construction
+de `mdp` / `diag2` de `prep_data` ne copie plus les scripts v7 — trois `case_when` remplacés par une jointure sur une
+table de décision calculée par une fonction pure ; un filtre des séjours écartés ; deux colonnes. Tout le reste de la
+chaîne `prep_data` est inchangé (le filtre des GHM 90 est remonté avant la règle, sans effet sur le résultat). Sur une base
+sans cas nouveau, ancien et nouveau flux sont identiques bit à bit (bras témoin).
+
+**Aux comportements antérieurs.**
+- `diag2` peut être vide dans le livrable, le catalogue, les références de DAS, le tirable courts, le registre.
+- Un DP en Z sans DR n'est plus `diag2` : il est `mdp` (SANS_DR, Z03 / Z04) ou le séjour est écarté.
+- Les profils dont `diag2` était un Z disparaissent ; les requalifiés rejoignent le profil de leur maladie.
+- Le registre inscrit le hash porté par le scénario (voir 29.9).
+- Typologie : les deux règles de séances qui lisent le DP dans `diag2` (`Z04801` → « Séance polysomno », `Z511` adulte →
+  « Séance chimiothérapie simple adulte ») ne peuvent plus s'appliquer — sous l'ancienne règle elles ne valaient que pour
+  un Z SANS DR, qui était alors dans `diag2` ; il est désormais dans `mdp` (Z04801) ou écarté (Z511). Ces séjours tombent
+  en « Séances simples ». **Effet de bord possible sur les plafonds de classe du poste réel → Q145.**
+- Deux tables temporaires de plus par appel de `prep_data`.
+- Session « diagnostic » de la suite : 13 DP à quota 10 (130) au lieu de 8 à quota 15 (120).
+
+### 29.14 Coût de bascule (écrit aussi à `RUN.md`, « Règles de cache »)
+
+À payer une fois, à la première session sur le poste réel après ce chantier — puis à chaque nouvelle version d'un des
+quatre CSV de doctrine :
+
+1. Les quatre magasins partagés sont REFUSÉS par leur garde (clé `doctrine_z` absente de leur méta) : il faut
+   `FORCER_PARTIELS` (ré-extraction de tous les partiels : l'étape la plus longue), `FORCER_REFS` (toutes les références
+   fabriquées, dont `ref_z_autonomes` et les photographies admin à deux colonnes de plus), `FORCER_CATALOGUE` puis
+   `etape_repartitionner_catalogue()` (une part de plus, `part_0.parquet`), `FORCER_COURTS`. `ref_codes_kit` (importée)
+   n'est pas touchée.
+2. Les campagnes livrées (C1) et le registre ne sont pas modifiés. Les profils dont `diag2` était un Z (41 719 lignes en
+   C1, mesure du brief) n'existent plus au catalogue : leurs `id_profil` restent au registre sans descendance, et les
+   campagnes suivantes voient ces séjours comme des profils NEUFS (sans diag2 pour un Z autonome, sous leur maladie pour
+   un requalifié) — pas de recyclage, pas de hash exclu hérité pour eux. Les recettes ne changent pas.
+3. Les volumes par DP changent : chaque code Z autonome devient un groupe de quota ; les séjours écartés sortent.
+4. Aval : `diag2` nullable (`contrat_diag2` au méta du livrable) ; deux colonnes de plus ; `requalif` ne doit entrer dans
+   aucun prompt.
+5. Dossier antérieur passé par `etape_reorganiser` : ses magasins sont en écart sur `doctrine_z` et `ref_z_autonomes`
+   manque — même régénération (exercé par la suite).
+
+### 29.15 Tests
+
+`tests/test_helpers.R` (+22 depuis `5035c67`) : référentiels (présence, forme, versionnement, liens de doc), mapping,
+lecture et empreinte, définitions, la règle branche par branche, listes en référentiel ; puis les tests demandés par
+l'arbitrage — **Q3** : table de décision, comptes exacts par motif × code triés par volume ; **Q1** : deux séjours de la
+même strate à Z différents → deux lignes, deux groupes de quota (quota par code Z exercé sur
+`selection_quota_dp_fixe_lettre`), deux empreintes (valeurs figées calculées à part, hors R : `sha256` de la clé) ; Z non
+codable jamais posé ; tenue incompatible jamais tirée (30 graines, poids 1 contre 1 000) ; **Q2** : Z35 ajouté, `nb_das`
+incrémenté, hash inchangé (valeur figée) ; part de requalifiés de la fixture retrouvée sous graine (25 % ± 3 points sur
+4 000) ; contrôle du livrable ; dictionnaire des colonnes.
+
+`tests/test_chaines_sqlite.R` : règle dans `prep_data` (séjours aléatoires, fixtures gardées, aucun écarté transmis, comptes
+exacts au méta par motif × code) ; **bras témoin** (base sans fixtures Z : identité bit à bit avec les anciens scripts,
+graines vides tirées, catalogue hors strate identique) ; C1 de bout en bout (test dédié `v_admin` ; Q1 : référence,
+groupes de quota par Z, hash étendu, tenue du Z posé ; Q2 : Z350 au livrable, hash du tirage, contrôle au rapport, notes au
+méta) ; **coût de bascule** (dossier antérieur réorganisé : quatre gardes en écart, `ref_z_autonomes` absente) ; assertions
+adaptées, chacune commentée sur place : colonnes des photographies, statuts des références (8 internes), tables
+temporaires, part « 0 » du catalogue, plages de variantes d'un `id_profil` partagé, budget de la session diagnostic,
+précondition « graine vide » (déplacée au bras témoin), garde des empreintes (hors strate des fixtures, valeurs
+inchangées), empreinte canonique (29.12).
+
+`tests/ancien_20260914/` : INTACT. Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test en dur : INTACTES.
+
+### 29.16 Vérifications
+
+Base verte établie sur `5035c67` avant tout changement : helpers 413 (avec arrow) / 410 (sans) ; SQLite 226 / 226.
+
+Passes finales, sur copie figée du dépôt (2026-12-24) :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 432 assertions vertes | 435 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 234 assertions vertes | 234 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 102 scénarios (255 longs, 1 847 courts), `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts, `TOTAL anomalies = 0` | idem |
+
+Effectifs de la règle à l'extraction de la démo : tableau 29.11 (identiques dans les deux modes).
+
+**Contre-épreuve de l'empreinte canonique (29.12), hors dépôt.** La suite SQLite entière rejouée sur la base privée des
+séjours `FIXTURES_Z` (455 lignes retirées des tables à `ident`) : branche longs de C2 = 54 lignes, 38 colonnes, `requalif` et
+`das_obligatoire` entièrement vides ; son empreinte, privée de ces deux colonnes, vaut **`a54029641743361a`** — l'ancienne
+valeur, exactement. Sur la base complète : 39 lignes × 38 colonnes (population adulte : 7 groupes de quota en plus — 4 DP et
+3 codes Z —, donc moins de variantes par DP à `NB_CRH_CIBLE` constant et moins de scénarios nouveaux gardés sous registre ;
+aucun scénario des fixtures en C2 — constat ; cause probable, non instruite : leurs jeux de DAS, tirés de quatre codes, sont déjà au registre depuis C1), empreinte **`52ba5b921d0d9c90`**, identique avec
+et sans arrow. C'est la valeur proposée (Q144).
+
+### 29.17 Questions (aucune action non autorisée)
+
+**Closes par les arbitrages du 2026-12-24 et le complément.** Q129 (→ Q1, option 2), Q130 (→ Q2, option 1), Q131 (→ Q3,
+option 1), Q132 (générateur enrichi : complément, point 4), Q133 (coût de bascule : 29.14), Q135 (compteur Q-a posé au
+méta d'extraction), Q136 (Q-b : hors de ce dépôt).
+
+**Toujours ouvertes (mapping, version) — texte inchangé ci-dessous.** Q120, Q121, Q122, Q123, Q124, Q125, Q126, Q127,
+Q128, Q134, Q137.
+
+- **Q120** — Famille des dispositifs Z45 / Z46 (18 codes, verdict « DR requis … | T7 : maladie causale guérie → Z autonome
+  sans DR ») : un séjour SANS DR est-il écarté (`DR_REQUIS`) ou devient-il un Z autonome (`SANS_DR`, lecture T7 du `.md`) ?
+  En attendant : `A_ARBITRER` (écartés, comptés, recyclables).
+- **Q121** — Z42 hors Z421 (6 codes, « règle T5 : lésion actuelle réparée → requalifier ; vrai soin de contrôle → DP Z42 +
+  DR ») : `REQUALIFIER` (la maladie prend le DP) ou `DR_REQUIS` (le Z42 reste le `mdp`) ? Le couple (DP, DR) ne distingue
+  pas les deux cas. En attendant : `A_ARBITRER`.
+- **Q122** — Z35 avec DR vide ou symptôme : le verdict dit « terrain pur → Z autonome sans DR », le brief dit « pour les
+  autres [que Z03 / Z04] : écarté et compté ». Lequel prime ? La fonction suit le BRIEF (écarté) ; c'est un paramètre.
+- **Q123** — Z718 « mis de côté — statu quo » : quarantaine, ou maintien de l'ancienne règle pour ce code ? En attendant :
+  `A_ARBITRER`.
+- **Q124** — Clauses propres à un code, non exprimables par les cinq actions : Z421 « C50 actif → requalifier / filtrer » ;
+  Z516 « filtre amont des T78.x » ; Z450 « T82.1 → requalifier DP = T82.1 » ; Z31x « DR = l'infertilité (N97 / N46) » ;
+  Z04802 « bilan préopératoire ». Elles sont IGNORÉES par la règle (aucune règle par code en dur) : acceptable, ou
+  faut-il une colonne supplémentaire au CSV (ex. DR interdits / DR attendus) ?
+- **Q125** — Doubles Z. (a) Ordre : Z94.* figure dans la liste des Z admis en DR, que le brief teste AVANT le cas « DP en
+  Z08 / Z09 et DR en Z94 → requalifier » — pris à la lettre, ce second cas ne se produit jamais. La fonction teste le cas
+  SPÉCIFIQUE d'abord (Z08 / Z09 × Z94 → requalifié, `mdp` = le Z94). Confirmez-vous ? (b) Le verdict des Z94 cite aussi
+  « Z51.2 × Z94 → requalifier » ; le brief ne retient que Z08 / Z09 : Z512 × Z94 est donc GARDÉ (`mdp` = Z512, `diag2` =
+  Z94). Voulu ?
+- **Q126** — (a) DP en Z ABSENT du référentiel (ex. un Z37, ou une extension non listée) : la fonction le traite comme
+  `A_ARBITRER`, motif « hors référentiel ». D'accord ? (b) Appariement : code exact. Faut-il se replier sur le préfixe le
+  plus long (un Z5101 à extension non listée héritant de Z5101) ?
+- **Q127** — DR ni maladie valide, ni symptôme, ni Z : chapitres XX (V–Y) et XXII (U), ou code mal formé. Le brief ne le
+  couvre pas ; la fonction écarte et compte (motif « DR hors champ »). D'accord ?
+- **Q128** — Le CSV ne porte pas de champ de version (le YAML de la typologie en porte un). Je propose : une version
+  DÉCLARÉE dans `config.R` (`VERSION_Z_SANS_DR`, à incrémenter par le DIM) ET une empreinte du contenu, les deux tracées
+  aux sidecars — l'empreinte attrape un CSV remplacé sans que la version ait été incrémentée. Posé ainsi dans la brique de
+  lecture ; le traçage aux sidecars est fait (29.9 : clé `doctrine_z` des quatre magasins, méta du livrable).
+- **Q134** — Constat de lecture du code (sans rapport avec Q-b) : au dernier niveau de repli de l'habillage des longs
+  (`mode_hospit × cage × racine`, sans `diag2`), la tenue — donc le `mdp` — vient d'un séjour d'un AUTRE `diag2` : un `mdp`
+  en Z peut habiller un profil dont la maladie n'a rien à voir. Faut-il le mesurer sur le poste (part des lignes à
+  `repli_admin = 2` dont le `mdp` est un Z) et le traiter ? Aucune action.
+- **Q137** — Exception `!referentiels/*.csv` ajoutée au `.gitignore` pour que les deux référentiels soient versionnés
+  (ils étaient ignorés par `*.csv`). D'accord ?
+
+**Nouvelles.**
+
+- **Q138** — Seuil de `ref_z_autonomes` : « seuillée comme les autres » est rendu par `n > SEUIL_PIVOT` (le seuil des
+  pivots, puisque la table décide de ce qui est sélectionnable). Est-ce le bon seuil ? Conséquence : un Z autonome trop
+  rare dans sa strate n'est jamais posé, et un profil dont AUCUN Z ne passe le seuil n'est pas sélectionnable (compté).
+- **Q139** — Modes historiques de sélection (`quota_dp`, `catalogue_complet`) : les profils sans diag2 y forment un seul
+  groupe « sans DP » et le Z est tiré au poids juste avant l'habillage (pas de quota par Z). Suffisant pour ces modes
+  (diagnostic), ou faut-il y poser le Z à la sélection aussi ?
+- **Q140** — Un profil sans diag2 éclaté en plusieurs Z garde UN `id_profil` (recettes inchangées) : au registre, le
+  recyclage (variante maximale, hash exclus) est donc commun à tous ses Z. Conforme à « aucun impact sur les recettes »,
+  mais un Z jamais tiré hérite du rang de variante de ses voisins. D'accord ?
+- **Q141** — `requalif` : rangée en famille « traçabilité » du dictionnaire des colonnes (l'arbitrage dit « traçabilité /
+  audit », qui sont deux familles ici). La voulez-vous en « audit » ?
+- **Q142** — DAS obligatoire et kit : le Z35.x est ajouté sans consulter `ref_codes_kit`. S'il n'était pas admis en DAS,
+  le livrable porterait un DAS hors kit, compté en anomalie. Faut-il plutôt ne pas tirer la tenue, ou ne pas ajouter le
+  code (alors l'assertion « tout das_obligatoire figure dans les DAS » rougirait) ?
+- **Q143** — Adoption d'un corpus historique : (a) les longs re-habillés portent `requalif` / `das_obligatoire` de leur
+  tenue mais leurs DAS ne sont pas complétés ; (b) plus largement, un corpus tiré sous l'ANCIENNE règle (profils à `diag2`
+  en Z) adopté sous la nouvelle doctrine n'est pas exercé par la suite (les corpus historiques de test viennent du bras
+  témoin). C1 est déjà adoptée et certifiée : faut-il traiter ce cas ?
+- **Q144** — **Empreinte canonique de la branche longs** : nouvelle valeur PROPOSÉE `52ba5b921d0d9c90` (39 lignes × 38
+  colonnes), justifiée en 29.12 et contre-éprouvée en 29.16. Elle remplace `a54029641743361a` dans la suite pour que les
+  passes soient vertes ; `CLAUDE.md` §3 cite encore l'ancienne valeur et n'a PAS été modifié : la décision et la mise à
+  jour de `CLAUDE.md` vous reviennent.
+- **Q145** — Typologie : les règles « Séance polysomno » (`Z04801`) et « Séance chimiothérapie simple adulte » (`Z511`)
+  lisent le DP dans `diag2` et ne s'appliquent plus (29.13). Faut-il que la typologie lise `mdp` quand il porte un code ?
+  À mesurer sur le poste réel avant de décider (plafonds de classe).
+- **Q146** — `utils.R` : l'ancien `prep_data` d'héritage (masqué, jamais exécuté) a reçu la même modification, sans
+  test possible. Le garder aligné, ou le supprimer ?
+- **Q147** — Validation du `mdp` contre le kit : faite par `dp_admis_kit` (codable ET non interdit en DP), plus stricte
+  que « `codable_mco` » seul cité par l'arbitrage. D'accord ?
+- **Q148** — La suite SQLite rejoue désormais l'identité avec les anciens scripts sur un bras témoin (une extraction et
+  un tirage de plus : environ une minute). Acceptable ?

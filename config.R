@@ -36,6 +36,19 @@ if(!exists("PATH_RESULTS", inherits = FALSE)) PATH_RESULTS <- paste0(PATH_PROJET
 CHEMINS_SURCHARGES <- list()   # soupape : un magasin partagé peut être détourné pour un profil (bloc PROFIL ou surcharge), ex. CHEMINS_SURCHARGES$references <- "/ailleurs/10_references/"
 PATH_PAIRES_EXCLUES <- paste0(PATH_PROJET, "referentiels/exclusions_paires.yaml")
 PATH_TYPOLOGIE      <- paste0(PATH_PROJET, "referentiels/typologie_sejours.yaml")   # typologie DPEC / TPEC (chantier aval)
+# Doctrine des codes Z en position de DP (chantier « refonte mdp / diag2 », journal §29 ; documentation : referentiels/z_sans_dr.md).
+# Mis à jour par le médecin DIM SEUL : un arbitrage nouveau = une nouvelle version du CSV (même nom) + la version incrémentée ici.
+PATH_Z_SANS_DR        <- paste0(PATH_PROJET, "referentiels/z_sans_dr.csv")           # verdict par code Z en DP -> action (lire_z_sans_dr)
+PATH_SYMPTOMES_HORS_R <- paste0(PATH_PROJET, "referentiels/symptomes_hors_r.csv")    # préfixes de symptômes hors chapitre XVIII (lire_symptomes_hors_r)
+PATH_Z_ADMIS_EN_DR            <- paste0(PATH_PROJET, "referentiels/z_admis_en_dr.csv")            # préfixes des Z admis en DR d'un DP en Z — doubles Z (lire_z_admis_en_dr)
+PATH_SYMPTOMES_MALADIE_VALIDE <- paste0(PATH_PROJET, "referentiels/symptomes_maladie_valide.csv") # symptômes comptés comme maladie valide — R52.1 (lire_symptomes_maladie_valide)
+VERSION_Z_SANS_DR        <- "2026-12"   # version déclarée (le CSV n'en porte pas) ; tracée avec l'empreinte de contenu (Q128)
+VERSION_SYMPTOMES_HORS_R <- "2026-12"
+VERSION_Z_ADMIS_EN_DR            <- "2026-12"
+VERSION_SYMPTOMES_MALADIE_VALIDE <- "2026-12"
+# Le lot lu par lire_doctrine_z (helpers.R, section N) : chemins et versions déclarées des quatre référentiels de la règle.
+CHEMINS_DOCTRINE_Z  <- c(z_sans_dr = PATH_Z_SANS_DR, symptomes_hors_r = PATH_SYMPTOMES_HORS_R, z_admis_en_dr = PATH_Z_ADMIS_EN_DR, symptomes_maladie_valide = PATH_SYMPTOMES_MALADIE_VALIDE)
+VERSIONS_DOCTRINE_Z <- c(z_sans_dr = VERSION_Z_SANS_DR, symptomes_hors_r = VERSION_SYMPTOMES_HORS_R, z_admis_en_dr = VERSION_Z_ADMIS_EN_DR, symptomes_maladie_valide = VERSION_SYMPTOMES_MALADIE_VALIDE)
 
 # Profil d'exécution : "diagnostic" (apport marginal de chaque (établissements, année),
 # validation de la complétion sur petit volume) ou "production". Sélectionne le bloc PROFIL
@@ -166,11 +179,12 @@ anseqta_de <- function(an){
 # Préfixe unique ref_ (chantier « livrable unique + nommage ») : le nom logique = le nom de fichier (ref_<nom>.parquet).
 NOMS_REFS <- c("ref_das_chronique", "ref_distribution_e660", "ref_das_aigu", "ref_nb_chroniques", "ref_comp_diabete",
                "ref_pivots_courts", "ref_v_admin_courts", "ref_v_admin_longs",
-               "ref_substitution_imprecis", "ref_paires_chroniques")
+               "ref_substitution_imprecis", "ref_paires_chroniques",
+               "ref_z_autonomes")   # §29 (Q1 actée) : strate × code Z autonome × effectif réel — le Z posé à la sélection des profils sans diag2 (interne, seuillée)
 REFS_CHRONIQUES <- c("ref_das_chronique", "ref_distribution_e660", "ref_nb_chroniques", "ref_paires_chroniques")
 # Refs construites sur ANS_COURTS (le tirable courts et ses refs de saturation : même périmètre, cohérence du magasin) ;
 # les autres restent sur AN_REF. ref_pivots_courts est écrit dans 30_courts/ (le tirable = catalogue des courts).
-REFS_COURTS <- c("ref_pivots_courts", "ref_v_admin_courts", "ref_das_chronique", "ref_distribution_e660", "ref_nb_chroniques")
+REFS_COURTS <- c("ref_pivots_courts", "ref_v_admin_courts", "ref_das_chronique", "ref_distribution_e660", "ref_nb_chroniques", "ref_z_autonomes")   # ref_z_autonomes : sa branche courts porte sur ANS_COURTS (§29)
 # STATUT des références (micro-lot « arbitrages Q86-Q92 », Q88 actée, journal §26.7) : « exportable » = agrégat seuillé pouvant
 # quitter la plateforme sécurisée ; « interne » = consommée par le pipeline SUR la plateforme, jamais exportée — le DÉFAUT de
 # toute référence non explicitement marquée exportable (dont les photographies v_admin, NON seuillées : un seuillage casserait la

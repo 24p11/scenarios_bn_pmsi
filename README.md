@@ -158,7 +158,7 @@ listes de codes) est versionné ici.
 | `etapes.R` | Requêtes base + fonctions d'étape + tableau de bord + `etape_reorganiser` |
 | `extraction.R` | Lanceur extraction (46 lignes) |
 | `tirage.R` | Lanceur aval (32 lignes, sans base) |
-| `referentiels/` | Doctrine versionnée (typologie des séjours, exclusions…) |
+| `referentiels/` | Doctrine versionnée (typologie des séjours, exclusions…) ; `z_sans_dr.csv` + `symptomes_hors_r.csv` + `z_admis_en_dr.csv` + `symptomes_maladie_valide.csv` : doctrine des codes Z en position de DP (construction de `mdp` / `diag2`, appliquée à l'extraction ; `diag2` est NULLABLE au livrable), documentée dans [referentiels/z_sans_dr.md](referentiels/z_sans_dr.md) — mis à jour par le médecin DIM seul |
 | `tests/` | Deux suites + instantanés de référence des versions antérieures |
 | `utils.R`, `referentiels.R`, `exclusions.R` | Héritage v7 toujours utilisé (les scripts v7 historiques, sources des diffs de la règle d'or, sont relus par `git show e9f70c7:<fichier>`) |
 | `demo/` | Mode démo hors plateforme : générateur de données fictives, mock `pRatihque`, base SQLite, lanceur, session démo pour les notebooks et lanceur de notebooks ([demo/README.md](demo/README.md)) |

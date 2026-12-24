@@ -43,6 +43,7 @@ qui permettrait un jour de faire tourner l'aval en dehors de la plateforme.
 | `RUN.md` | La référence texte des trois parcours + les tables de référence (étapes, arborescence, règles de cache). |
 | `MODIFICATIONS_V8.md` | Le journal : d'où vient chaque bloc de code, chaque écart autorisé, les questions Q1…Q40 (les cas limites déjà tranchés). |
 | `referentiels/*.yaml` | La doctrine externalisée : codes diabète, exclusions de paires, typologie des séjours. |
+| `referentiels/z_sans_dr.csv`, `symptomes_hors_r.csv`, `z_admis_en_dr.csv`, `symptomes_maladie_valide.csv` | La doctrine des codes Z en position de diagnostic principal (que faire d'un DP en Z : exiger un DR, l'admettre seul, requalifier, écarter), la liste des symptômes hors chapitre XVIII, celle des Z admis en DR (doubles Z) et l'exception « symptôme valant maladie » (R52.1). Verdicts et listes arbitrés par le médecin DIM, jamais dans le code ; à lire d'abord : [referentiels/z_sans_dr.md](referentiels/z_sans_dr.md) (origine des verdicts, sens de chaque action, mise à jour). La règle est appliquée à l'EXTRACTION (`appliquer_regle_z`, fin de `prep_data`) par une fonction unique (`construire_mdp_diag2`) ; version déclarée + empreinte de contenu des quatre fichiers = clé `doctrine_z` des quatre magasins partagés (un CSV modifié impose la régénération). Journal §29. |
 | `tests/test_helpers.R` | ~300 vérifications des fonctions pures. |
 | `tests/test_chaines_sqlite.R` | ~140 vérifications : les scripts réels exécutés sur une fausse base SQLite (avec un faux paquet `pRatihque`), y compris sessions coupées et campagnes C1/C2. |
 | `demo/` | Le mode démo hors plateforme : générateur de données fictives et faux paquet `pRatihque` (source unique, aussi utilisés par les tests), base SQLite, lanceur du pipeline complet ; `demo/README.md`. |
@@ -457,7 +458,8 @@ l'habillage) : c'est leur statut interne qui rend cela sûr. Le statut est
 | `ref_comp_diabete` | complications du diabète | interne |
 | `ref_distribution_e660` | classes d'IMC pour répartir les E669 nus | interne |
 | `ref_pivots_courts` (`30_courts/`) | le tirable courts (pivots seuillés) | interne (défaut) |
-| `ref_v_admin_courts`, `ref_v_admin_longs` | photographies admin, NON seuillées | interne |
+| `ref_v_admin_courts`, `ref_v_admin_longs` | photographies admin, NON seuillées ; portent aussi `requalif` et `das_obligatoire` (attributs du séjour photographié, tirés AVEC la tenue — §29) | interne |
+| `ref_z_autonomes` | séjours SANS diagnostic principal (« Z autonomes », §29) : strate × code Z × effectif réel, les deux branches, seuillée (`SEUIL_PIVOT`) ; c'est elle qui pose le code Z à la sélection (`mdp`), chaque Z comptant comme un DP dans les quotas | interne |
 | `ref_paires_chroniques` | référentiel de mesure de vraisemblance des paires (agrégat seuillé par `SEUIL_REF_PAIRES`, usage aval déclaré — Q93 actée) | **exportable** |
 | `ref_substitution_imprecis` | référentiel de la substitution aval des codes « sans précision » | **exportable** |
 | `ref_codes_kit` (référence IMPORTÉE, §5f) | le kit ATIH courant : codes codables, interdits en DP / en DAS | **exportable** |
@@ -556,6 +558,12 @@ en dehors de l'espace sécurisé, et qu'une réécriture « plus propre » non
 testée est un risque, pas un progrès. C'est pourquoi on trouve du code v7
 perfectible mais fonctionnel recopié tel quel, et pourquoi chaque écart a son
 avant/après au journal. Tout le code **neuf** vit dans les helpers, testés.
+
+Écart majeur à connaître : la construction de `mdp` / `diag2` en fin de `prep_data` (journal §29). Les trois `case_when`
+des scripts v7 y sont remplacés par une jointure sur une table de décision que calcule une fonction PURE et testée
+(`construire_mdp_diag2`, pilotée par `referentiels/z_sans_dr.csv`), suivie du filtre des séjours écartés. Les instantanés
+figés de `tests/ancien_20260914/` portent encore l'ancienne règle : la suite prouve l'identité bit à bit sur un « bras
+témoin » (base sans cas nouveau), et la divergence par des fixtures dédiées.
 
 ## 8. Se repérer en pratique
 
@@ -719,7 +727,10 @@ niveaux de paramètres, préfixe `k` → 17. courts en campagnes + habillage rob
 18. notebooks par parcours utilisateur (trois notebooks, registre dans le fil, outil d'oubli) →
 19. `type_unite` côté courts, via l'habillage → 20. doctrine kit courant (référence importée `ref_codes_kit`) + adoption
 réparée (re-habillage des longs) → 21. repli des codes hors kit (yaml diabète exprimé en codes du kit ; à l'adoption,
-DAS hors kit repliés vers l'ancêtre codable — « livrable au kit, hash au tiré »).
+DAS hors kit repliés vers l'ancêtre codable — « livrable au kit, hash au tiré ») → 22. règle `mdp` / `diag2` pilotée par le
+référentiel Z sans DR (`diag2` NULLABLE : un « Z autonome » n'a pas de diagnostic principal, son code Z est dans `mdp`, posé
+à la sélection ; colonnes `requalif` — traçabilité, jamais dans un prompt — et `das_obligatoire` ; séjours écartés à
+l'extraction, comptés par motif × code).
 Chaque chantier = une section du journal, avec ses questions.
 
 ### I. Livrable unique, nommage, arborescence par étapes

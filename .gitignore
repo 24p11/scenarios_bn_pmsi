@@ -14,6 +14,8 @@ catalogue_longs_seuil/
 *.sqlite
 *.sqlite-journal
 *.csv
+# … sauf la doctrine versionnée (référentiels de codes, sans aucune donnée) : journal §29, Q137
+!referentiels/*.csv
 *.xlsx
 *.xls
 # Mode démo (base factice et sorties)

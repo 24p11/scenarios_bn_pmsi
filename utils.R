@@ -40,13 +40,7 @@ prep_data<-function(an,type_etbs){
                               destination %in% ("2")  ~ "SMR",
                               TRUE ~ "DOMICILE"),
                             
-                            diag2 = dplyr::case_when( is.na(dr) ~ dp,
-                                                      substr(dp,1,1)=="Z" ~ dr,
-                                                      TRUE ~ dp ) ,
-                            
-                            mdp = dplyr::case_when( is.na(dr) ~ "DP",
-                                                    substr(dp,1,1)=="Z" ~ dp,
-                                                    TRUE ~ "DP" ) ,
+                              # §29 : mdp / diag2 ne sont plus construits ici (ancienne règle, six copies) : dp et dr traversent la chaîne, la règle du référentiel Z sans DR est appliquée UNE fois en fin de prep_data (appliquer_regle_z)
                             
                             cage = dplyr::case_when(
                               age < 1 ~ "[0-1[",
@@ -91,13 +85,7 @@ prep_data<-function(an,type_etbs){
                               destination %in% ("2")  ~ "SMR",
                               TRUE ~ "DOMICILE"),
                             
-                            diag2 = dplyr::case_when( is.na(dr) ~ dp,
-                                                      substr(dp,1,1)=="Z" ~ dr,
-                                                      TRUE ~ dp ) ,
-                            
-                            mdp = dplyr::case_when( is.na(dr) ~ "DP",
-                                                    substr(dp,1,1)=="Z" ~ dp,
-                                                    TRUE ~ "DP" ) ,
+                              # §29 : mdp / diag2 ne sont plus construits ici (ancienne règle, six copies) : dp et dr traversent la chaîne, la règle du référentiel Z sans DR est appliquée UNE fois en fin de prep_data (appliquer_regle_z)
                             
                             cage = dplyr::case_when(
                               age < 1 ~ "[0-1[",
@@ -146,13 +134,7 @@ prep_data<-function(an,type_etbs){
                               destination %in% ("2")  ~ "SMR",
                               TRUE ~ "DOMICILE"),
                             
-                            diag2 = dplyr::case_when( is.na(dr) ~ dp,
-                                                      substr(dp,1,1)=="Z" ~ dr,
-                                                      TRUE ~ dp ) ,
-                            
-                            mdp = dplyr::case_when( is.na(dr) ~ "DP",
-                                                    substr(dp,1,1)=="Z" ~ dp,
-                                                    TRUE ~ "DP" ) ,
+                              # §29 : mdp / diag2 ne sont plus construits ici (ancienne règle, six copies) : dp et dr traversent la chaîne, la règle du référentiel Z sans DR est appliquée UNE fois en fin de prep_data (appliquer_regle_z)
                             
                             cage = dplyr::case_when(
                               age < 1 ~ "[0-1[",
@@ -181,8 +163,10 @@ prep_data<-function(an,type_etbs){
     
   }
   
-  query |> dplyr::select(anonyme,ident,mode_hospit,mode_entree,mode_sortie,sexe,categ_pmsi,cage3,cage,racine,ghm2,diag2,mdp,rumdudp,nbda,duree)  |>
-    dplyr::filter(substr(ghm2,1,2)!="90") |> 
+  # §29 : cet ancien prep_data (masqué par celui d'etapes.R, jamais exécuté par le v8) n'a plus de copie de la règle mdp / diag2 :
+  # il appelle la même application unique (appliquer_regle_z, etapes.R ; écartés exclus, effectifs comptés). Non testé (masqué).
+  query |> dplyr::filter(substr(ghm2,1,2)!="90") |> appliquer_regle_z(an) |>
+    dplyr::select(anonyme,ident,mode_hospit,mode_entree,mode_sortie,sexe,categ_pmsi,cage3,cage,racine,ghm2,diag2,mdp,rumdudp,nbda,duree)  |>
     dplyr::rename(age = cage3) |> 
     dplyr::compute("prep_data_" %+% an,temporary=TRUE,overwrite=TRUE)
   

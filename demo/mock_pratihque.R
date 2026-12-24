@@ -80,7 +80,7 @@ creer_projet_stub <- function(nom, racine, dossier = tempdir()){
     if(!file.exists(file.path(racine, f))) stop("Fichier introuvable dans la racine du dépôt (" %+% racine %+% ") : " %+% f)
     file.copy(file.path(racine, f), file.path(proj, f))
   }
-  for(f in c("exclusions_paires.yaml", "typologie_sejours.yaml"))
+  for(f in c("exclusions_paires.yaml", "typologie_sejours.yaml", "z_sans_dr.csv", "symptomes_hors_r.csv", "z_admis_en_dr.csv", "symptomes_maladie_valide.csv"))   # + les quatre référentiels de la doctrine des Z en DP (§29)
     file.copy(file.path(racine, "referentiels", f), file.path(proj, "referentiels", f))
   writeLines(STUB_UTILS, file.path(proj, "utils.R"))
   writeLines(STUB_REFERENTIELS, file.path(proj, "referentiels.R"))

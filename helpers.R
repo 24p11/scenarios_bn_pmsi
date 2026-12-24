@@ -174,7 +174,7 @@ candidats_chroniques <- function(diag, sexe_, cage_, ref_chro, seuil_ref){
     if(nrow(tmp) < seuil_ref){ tmp <- ref_chro$repli[[cle_strate(sexe_, cage_)]]; if(is.null(tmp)) tmp <- vide_comme(ref_chro$colonnes_repli); source <- "repli" }
     return(list(tmp = tmp, source = source))
   }
-  tmp <- ref_chro$strate |> dplyr::filter(diag2 == diag, sexe == sexe_, cage == cage_)
+  tmp <- ref_chro$strate |> dplyr::filter(meme_code(diag2, diag), sexe == sexe_, cage == cage_)   # §29 : diag2 nullable (Z autonome)
   source <- "strate"
   if(nrow(tmp) < seuil_ref){
     tmp <- ref_chro$repli |> dplyr::filter(sexe == sexe_, cage == cage_)
@@ -214,7 +214,7 @@ filtre_das_ghm_c <- function(tmp, ghm2_){
 sample_das_court <- function(mode_hospit, sexe, cage, ghm2, diag2, duree, nb = NA,
                              ref_chro, ref_nb_chro, refs,
                              nb_tirages = 1, seuil_ref = 20, cibles_defaut = list(), age_max = 95,
-                             dedoublonner = FALSE, id_profil = NA_character_, variante_debut = 1L, hash_exclus = "", ...){
+                             dedoublonner = FALSE, id_profil = NA_character_, variante_debut = 1L, hash_exclus = "", mdp_pose = NULL, ...){
   mode_hospit_ = as.character(mode_hospit)
   sexe_ = as.character(sexe)
   cage_ = as.character(cage)
@@ -267,12 +267,13 @@ sample_das_court <- function(mode_hospit, sexe, cage, ghm2, diag2, duree, nb = N
   # Identifiants stables (recette id_courts_v1) et exclusion des jeux déjà enregistrés au registre pour ce pivot
   if(!is.null(df_tmp) && !is.na(id_profil)){
     df_tmp$id_profil <- as.character(id_profil)
-    df_tmp$hash_das <- hash_das_de(df_tmp$diagnostic_associes)
+    df_tmp$hash_das <- hash_das_de(df_tmp$diagnostic_associes, mdp_pose)   # §29 : hash étendu au code Z posé (Z autonomes) ; inchangé sinon
     exclus <- strsplit(as.character(hash_exclus), " ", fixed = TRUE)[[1]]; exclus <- exclus[nzchar(exclus)]
     if(length(exclus) > 0) df_tmp <- df_tmp[!df_tmp$hash_das %in% exclus, , drop = FALSE]
     df_tmp$id_scenario <- id_scenario_de(df_tmp$id_profil, df_tmp$variante)
     if(nrow(df_tmp) == 0) return(NULL)
   }
+  if(!is.null(df_tmp) && !is.null(mdp_pose)) df_tmp$mdp_pose <- as.character(mdp_pose)   # §29 : le Z posé à la sélection suit le scénario jusqu'à l'habillage (colonne présente seulement si la sélection la porte)
   
   return(df_tmp)
 }
@@ -283,7 +284,7 @@ sample_das_court <- function(mode_hospit, sexe, cage, ghm2, diag2, duree, nb = N
 sample_das_long <- function(mode_hospit, sexe, age, cage, racine, ghm2, diabete, hta, diag2, nbda,
                             diagnostic_associes, type_unite = NA, prep_sc = NA, poids = NA,
                             ref_das_aigu, refs, nb_tirage = 1, dedoublonner = FALSE,
-                            id_profil = NA_character_, variante_debut = 1L, hash_exclus = "", ...){
+                            id_profil = NA_character_, variante_debut = 1L, hash_exclus = "", mdp_pose = NULL, ...){
   
   mode_hospit_ = as.character(mode_hospit)
   sexe_ = as.character(sexe)
@@ -314,7 +315,7 @@ sample_das_long <- function(mode_hospit, sexe, age, cage, racine, ghm2, diabete,
     if(is.null(tmp)) return(NULL)
     tmp <- tmp[!tmp$das %in% da, , drop = FALSE]
   } else {
-  ref_das_aigu |> dplyr::filter(diag2 == diag,mode_hospit == mode_hospit_, sexe == sexe_, cage== cage_,ghm2==ghm2_,!das%in%da )  -> tmp   # §5.1 (ex sexe_ ==sexe_)
+  ref_das_aigu |> dplyr::filter(meme_code(diag2, diag),mode_hospit == mode_hospit_, sexe == sexe_, cage== cage_,ghm2==ghm2_,!das%in%da )  -> tmp   # §5.1 (ex sexe_ ==sexe_)
   }
   
   if(nrow(tmp)<1) return(NULL)
@@ -362,12 +363,13 @@ sample_das_long <- function(mode_hospit, sexe, age, cage, racine, ghm2, diabete,
   # (recyclage à variantes nouvelles : doublon inter-campagnes éliminé comme un doublon intra-ligne, sans re-tirage)
   if(!is.null(df_tmp) && !is.na(id_profil)){
     df_tmp$id_profil <- as.character(id_profil)
-    df_tmp$hash_das <- hash_das_de(df_tmp$diagnostic_associes)
+    df_tmp$hash_das <- hash_das_de(df_tmp$diagnostic_associes, mdp_pose)   # §29 : hash étendu au code Z posé (Z autonomes) ; inchangé sinon
     exclus <- strsplit(as.character(hash_exclus), " ", fixed = TRUE)[[1]]; exclus <- exclus[nzchar(exclus)]
     if(length(exclus) > 0) df_tmp <- df_tmp[!df_tmp$hash_das %in% exclus, , drop = FALSE]
     df_tmp$id_scenario <- id_scenario_de(df_tmp$id_profil, df_tmp$variante)
     if(nrow(df_tmp) == 0) return(NULL)
   }
+  if(!is.null(df_tmp) && !is.null(mdp_pose)) df_tmp$mdp_pose <- as.character(mdp_pose)   # §29 : le Z posé à la sélection suit le scénario jusqu'à l'habillage (colonne présente seulement si la sélection la porte)
   
   return(df_tmp)
   
@@ -574,7 +576,7 @@ selection_quota_dp <- function(df, budget, quota_min_par_unite, col_dp = "diag2"
   P <- as.integer(quota_min_par_unite)
   res <- vector("list", length(dps))
   for(k in seq_along(dps)){
-    d <- df[df[[col_dp]] == dps[k], , drop = FALSE]
+    d <- df[meme_code(df[[col_dp]], dps[k]), , drop = FALSE]   # §29 : diag2 nullable (les Z autonomes forment UN groupe « sans DP »)
     poids_type <- tapply(d[[col_poids]], d[[col_unite]], sum)
     U <- names(poids_type)
     parts <- list()
@@ -660,10 +662,11 @@ imprimer_plan <- function(plan){
 CLES_PARTIELS_BLOQUANTES <- c("K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS")
 CLES_PARTIELS_AVERTISSEMENT <- c("VERSION_SCRIPT")
 
-meta_partiels_courant <- function(k, nbda_max, duree_longs, pivots, version){
-  list(K_GRAINE_LONGS = as.integer(k), NBDA_MAX = as.integer(nbda_max),
-       DUREE_LONGS = as.integer(range(duree_longs)), PIVOTS_LONGS = as.character(pivots),
-       VERSION_SCRIPT = as.character(version), date = as.character(Sys.Date()))
+meta_partiels_courant <- function(k, nbda_max, duree_longs, pivots, version, doctrine_z = NULL){
+  c(list(K_GRAINE_LONGS = as.integer(k), NBDA_MAX = as.integer(nbda_max),
+       DUREE_LONGS = as.integer(range(duree_longs)), PIVOTS_LONGS = as.character(pivots)),
+    if(!is.null(doctrine_z)) stats::setNames(list(as.character(doctrine_z)), CLE_DOCTRINE_Z),   # §29 : signature de la doctrine des Z en DP
+    list(VERSION_SCRIPT = as.character(version), date = as.character(Sys.Date())))
 }
 
 # Retourne list(erreur = message ou NULL, avertissements = character()).
@@ -959,8 +962,8 @@ impact_conversion_catalogue <- function(avant, apres, pivots_seuil, seuil, col_n
   das_e669 <- vapply(split_das(avant$diagnostic_associes), function(v) sum(grepl("^E669", v)), integer(1))
   list(n_total_avant = sum(avant[[col_n]]), n_total_apres = sum(apres[[col_n]]),
        lignes_avant = nrow(avant), lignes_apres = nrow(apres), lignes_fusionnees = nrow(avant) - nrow(apres),
-       e669_diag2_suffixe = sum(avant[[col_n]][diag2_e669 & avant$diag2 != "E669"]),
-       e669_diag2_nu = sum(avant[[col_n]][avant$diag2 == "E669"]),
+       e669_diag2_suffixe = sum(avant[[col_n]][diag2_e669 & !avant$diag2 %in% "E669"]),
+       e669_diag2_nu = sum(avant[[col_n]][avant$diag2 %in% "E669"]),
        e669_graine_suffixe = sum(avant[[col_n]] * vapply(split_das(avant$diagnostic_associes), function(v) sum(grepl("^E669.", v)), integer(1))),
        e669_graine_nu = sum(avant[[col_n]] * vapply(split_das(avant$diagnostic_associes), function(v) sum(v == "E669"), integer(1))),
        profils_seuil_avant = length(k_avant), profils_seuil_apres = length(k_apres),
@@ -1207,7 +1210,10 @@ typologie_sejour <- function(df, typo, col_age = "age", col_duree = "duree", col
 # --- E2. Catalogue partitionné par lettre ---------------------------------------------------
 # Disposition : <dir>/part_<L>.parquet (colonne `lettre` = substr(diag2, 1, 1) dans chaque part),
 # méta <dir>/_meta.yaml (ignoré par arrow::open_dataset : préfixe "_").
-lettre_de <- function(diag2) substr(as.character(diag2), 1, 1)
+# §29 (diag2 nullable) : un profil SANS diag2 (« Z autonome », séjour sans pathologie principale) va dans la part LETTRE_SANS_DIAG
+# (« 0 » : un chiffre, jamais l'initiale d'un code CIM-10, trié avant les lettres sous toute locale).
+LETTRE_SANS_DIAG <- "0"
+lettre_de <- function(diag2){ l <- substr(as.character(diag2), 1, 1); l[is.na(l) | !nzchar(l)] <- LETTRE_SANS_DIAG; l }
 nom_part_lettre <- function(lettre) sprintf("part_%s.parquet", lettre)
 
 # Lecteur UNIQUE du catalogue : dataset arrow filtré (lettres, colonnes) ; mock arrow (sans
@@ -1301,7 +1307,7 @@ selection_quota_dp_fixe_lettre <- function(df, X, k, plafonds_dpec = list(), col
   cles <- unique(df[, c(col_dp, ".grp"), drop = FALSE])
   out <- vector("list", nrow(cles)); st <- vector("list", nrow(cles))
   for(i in seq_len(nrow(cles))){
-    d <- df[df[[col_dp]] == cles[[col_dp]][i] & df$.grp == cles$.grp[i], , drop = FALSE]
+    d <- df[meme_code(df[[col_dp]], cles[[col_dp]][i]) & df$.grp == cles$.grp[i], , drop = FALSE]
     X_dp <- if(cles$.grp[i] == ".reste") X else min(X, as.integer(plafonds_dpec[[cles$.grp[i]]]))
     ch <- choisir_lignes_dp(d, k, col_poids, col_unite)
     nv <- variantes_par_ligne(nrow(ch$lignes), X_dp)
@@ -1416,8 +1422,13 @@ id_profil_de <- function(df, colonnes = COLONNES_RECETTE_ID){
 }
 id_scenario_de <- function(id_profil, variante) paste0(id_profil, "-", sprintf("%03d", as.integer(variante)))
 # Empreinte du jeu complet de DAS réellement tiré (graine + complétion + doctrine), ordre indifférent
-hash_das_de <- function(diagnostic_associes){
+# §29 (Q1 actée) — EMPREINTE ANTI-DOUBLON ÉTENDUE des profils « Z autonomes » (diag2 vide) : quand un mdp est POSÉ à la sélection
+# (mdp_pose : le code Z, sujet du séjour), hash_das = hash du code Z + DAS triés — deux scénarios de même strate et mêmes DAS mais
+# de Z différents sont DIFFÉRENTS. Sans mdp posé (tous les profils à diag2 rempli, toutes les campagnes antérieures) : la clé et
+# donc la valeur sont STRICTEMENT celles d'avant. Aucun effet rétroactif : aucun registre ne porte de profil à diag2 vide.
+hash_das_de <- function(diagnostic_associes, mdp_pose = NULL){
   cle <- vapply(split_das(diagnostic_associes), function(v) paste(sort(unique(v), method = "radix"), collapse = " "), character(1))
+  if(!is.null(mdp_pose)){ m <- rep_len(as.character(mdp_pose), length(cle)); z <- !is.na(m) & nzchar(m); cle[z] <- paste0("mdp:", m[z], "|", cle[z]) }
   substr(sha256_vec(cle), 1, 16)
 }
 seed_campagne <- function(seed, campagne) as.integer(seed + 1000L * (sum(utf8ToInt(as.character(campagne))) %% 100000L))
@@ -1539,9 +1550,9 @@ selection_campagne_lettre <- function(df, X, k, quotas_classe = NULL, registre_p
   cles <- unique(df[, c(col_dp, ".grp"), drop = FALSE])
   out <- vector("list", nrow(cles)); st <- vector("list", nrow(cles))
   for(i in seq_len(nrow(cles))){
-    d <- df[df[[col_dp]] == cles[[col_dp]][i] & df$.grp == cles$.grp[i], , drop = FALSE]
+    d <- df[meme_code(df[[col_dp]], cles[[col_dp]][i]) & df$.grp == cles$.grp[i], , drop = FALSE]
     if(cles$.grp[i] == ".reste"){ X_dp <- X; k_grp <- k } else {
-      q <- quotas_classe$quota[quotas_classe$diag2 == cles[[col_dp]][i] & quotas_classe$DPEC == cles$.grp[i]]
+      q <- quotas_classe$quota[meme_code(quotas_classe$diag2, cles[[col_dp]][i]) & quotas_classe$DPEC == cles$.grp[i]]
       X_dp <- if(length(q)) as.integer(q[1]) else 1L; k_grp <- 1L   # classe plafonnée : 1 ligne par DP, variantes = quota
     }
     ch <- choisir_lignes_dp_registre(d, k_grp, registre_profil, col_poids, col_unite)
@@ -1560,11 +1571,22 @@ selection_campagne_lettre <- function(df, X, k, quotas_classe = NULL, registre_p
 # --- G5. Rétro-inscription : registre d'une campagne tirée avant ce chantier -----------------
 # Reconstruit les lignes de registre depuis les chunks tirés (pivots + graine -> id_profil ; DAS
 # réellement tirés -> hash_das ; variante telle que tirée) et la sélection (population, DPEC).
+# §29 — « hash au tiré » : le registre inscrit l'empreinte du jeu de DAS TEL QUE TIRÉ. Quand le scénario porte déjà hash_das
+# (campagnes sous identifiants), c'est LUI qui est inscrit — jamais un recalcul sur les DAS du livrable, qui peuvent avoir reçu un
+# DAS obligatoire à l'habillage (Z35.x) ; à défaut (rétro-inscription d'un corpus sans hash), recalcul — étendu au code Z des
+# scénarios sans diag2 (mdp_pose, sinon mdp). Sans DAS obligatoire ni Z autonome, les deux voies donnent la même valeur qu'avant.
+hash_das_tire <- function(d){
+  z <- if("diag2" %in% names(d)) is.na(d$diag2) else rep(FALSE, nrow(d))
+  m <- rep(NA_character_, nrow(d)); if(any(z)) m[z] <- as.character((if("mdp_pose" %in% names(d)) d$mdp_pose else if("mdp" %in% names(d)) d$mdp else rep(NA_character_, nrow(d)))[z])
+  h <- hash_das_de(d$diagnostic_associes, m)
+  if("hash_das" %in% names(d)){ ex <- !is.na(d$hash_das) & nzchar(as.character(d$hash_das)); h[ex] <- as.character(d$hash_das[ex]) }
+  h
+}
 registre_depuis_chunks <- function(df_chunks, campagne, population = NA_character_, dpec_par_profil = NULL, typo = NULL){
   if(nrow(df_chunks) == 0) return(tibble::as_tibble(stats::setNames(replicate(length(COLONNES_REGISTRE), character(0), simplify = FALSE), COLONNES_REGISTRE)))
   d <- df_chunks
   d$id_profil <- id_profil_de(dplyr::mutate(d, diagnostic_associes = graine))
-  d$hash_das <- hash_das_de(d$diagnostic_associes)
+  d$hash_das <- hash_das_tire(d)
   d$id_scenario <- id_scenario_de(d$id_profil, d$variante)
   d$campagne <- as.character(campagne); d$population <- if("population" %in% names(d)) as.character(d$population) else as.character(population)
   d$DPEC <- if("DPEC" %in% names(d)) as.character(d$DPEC) else if(!is.null(dpec_par_profil)) unname(dpec_par_profil[d$id_profil]) else if(!is.null(typo)) typologie_sejour(d, typo, col_age = "age", duree_defaut = 3)$DPEC else NA_character_
@@ -1577,7 +1599,7 @@ registre_depuis_chunks <- function(df_chunks, campagne, population = NA_characte
 registre_depuis_courts <- function(df, campagne, typo = NULL, populations = POPULATIONS){
   if(nrow(df) == 0) return(registre_vide())
   d <- tibble::as_tibble(df)
-  d$id_profil <- id_profil_courts_de(d); d$hash_das <- hash_das_de(d$diagnostic_associes)
+  d$id_profil <- id_profil_courts_de(d); d$hash_das <- hash_das_tire(d)
   d$variante <- as.integer(d$variante); d$id_scenario <- id_scenario_de(d$id_profil, d$variante)
   d <- d[!duplicated(d$id_scenario), , drop = FALSE]
   d$campagne <- as.character(campagne); d$population <- population_de(as.character(d$cage), populations)
@@ -1676,13 +1698,17 @@ lire_si_present <- function(chemin, produit_par = "l'étape amont", mode = "auto
 # clés bloquantes historiques ; les références les 6 clés de l'ancienne condition Q13.
 CLES_KIT <- c("millesime_kit", "version_livraison")   # provenance de la référence importée ref_codes_kit (lues dans son méta, pas dans la config)
 CLE_CODES_DIABETE <- "empreinte_codes_diabete"       # empreinte de referentiels/codes_diabete.yaml (empreinte_codes_diab, §28) : ses astérisques sont exclus des références de DAS à l'extraction
+# §29 : signature de la doctrine des codes Z en DP (signature_doctrine_z : version déclarée + empreinte de chacun des quatre
+# référentiels de referentiels/) — clé des QUATRE magasins, tous construits depuis prep_data où la règle mdp / diag2 s'applique :
+# un référentiel modifié, ou un magasin antérieur au chantier (clé absente), est en écart -> régénération (coût de bascule, RUN.md).
+CLE_DOCTRINE_Z <- "doctrine_z"
 CLES_MAGASINS <- list(
-  partiels   = c("K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS"),
+  partiels   = c("K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS", CLE_DOCTRINE_Z),
   references = c("AN_REF", "ANS_COURTS", "SEUIL_REF_DAS", "SEUIL_REF_IMPRECIS", "SEUIL_REF_PAIRES", "CONVERSION_E669", "BARE_E669_DEFAUT", "CLES_ADMIN_LONGS", "DUREE_LONGS", "DUREE_COURTS", "COLS_ADMIN_COURTS",   # COLS_ADMIN_COURTS : photographie courts AVEC type_unite (§26)
                  CLES_KIT,    # doctrine kit (§27) : millesime_kit + version_livraison de ref_codes_kit — un changement de kit met les références FILTRÉES en écart -> FORCER_REFS
-                 CLE_CODES_DIABETE),   # §28 : un codes_diabete.yaml modifié (ex. M1426 / M1427 / M1467 -> M142 / M146) met les références en écart -> FORCER_REFS
-  catalogue  = c("ANS_HISTORIQUE", "TYPES_ETBS_LONGS", "SEUIL_PIVOT", "CONVERSION_E669", "BARE_E669_DEFAUT", "K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS"),
-  courts     = c("ANS_COURTS", "SEUIL_PIVOT", "DUREE_COURTS", "PIVOTS_COURTS", "CONVERSION_E669", "BARE_E669_DEFAUT"))   # 30_courts = le TIRABLE (pivots), plus le tirage
+                 CLE_CODES_DIABETE, CLE_DOCTRINE_Z),   # §28 : un codes_diabete.yaml modifié (ex. M1426 / M1427 / M1467 -> M142 / M146) met les références en écart -> FORCER_REFS
+  catalogue  = c("ANS_HISTORIQUE", "TYPES_ETBS_LONGS", "SEUIL_PIVOT", "CONVERSION_E669", "BARE_E669_DEFAUT", "K_GRAINE_LONGS", "NBDA_MAX", "DUREE_LONGS", "PIVOTS_LONGS", CLE_DOCTRINE_Z),
+  courts     = c("ANS_COURTS", "SEUIL_PIVOT", "DUREE_COURTS", "PIVOTS_COURTS", "CONVERSION_E669", "BARE_E669_DEFAUT", CLE_DOCTRINE_Z))   # 30_courts = le TIRABLE (pivots), plus le tirage
 DRAPEAUX_MAGASINS <- c(partiels = "FORCER_PARTIELS", references = "FORCER_REFS", catalogue = "FORCER_CATALOGUE", courts = "FORCER_COURTS")
 DOSSIERS_MAGASINS <- c(partiels = "00_partiels", references = "10_references", catalogue = "20_catalogue", courts = "30_courts")
 # Méta d'un magasin : les clés qui le définissent, prises dans `config` (valeurs effectives), + date (+ champs libres).
@@ -1738,15 +1764,31 @@ NOTE_TYPE_UNITE <- paste0("type_unite : provenance PAR BRANCHE — longs : pivot
                           "courts : tiré à l'habillage sur les effectifs réels de la strate, AVEC la tenue admin (modes, mdp : une unité UHCD vient avec les modes ",
                           "observés avec elle), jamais un pivot (PIVOTS_COURTS et la recette id_courts_v1 sont figés) ; campagnes adoptées (courts historiques) : ",
                           "NA assumé — la règle aval par défaut (substituer les DP imprécis) s'y applique ; doctrine UHCD de l'extraction : seuls les séjours entièrement UHCD sont « UHCD »")
+# §29 — CHANGEMENT DE CONTRAT pour l'aval : diag2 peut être VIDE.
+NOTE_DIAG2_NULLABLE <- paste0("diag2 NULLABLE (changement de contrat, journal §29) : un scénario « Z autonome » n'a pas de pathologie principale — diag2 est VIDE et mdp porte le code Z du motif de ",
+                              "prise en charge, seul à rédiger ; mdp = 'DP' signifie que le motif EST le diagnostic principal (diag2) ; mdp = un code Z avec diag2 rempli : prise en charge Z d'une maladie ",
+                              "(ex. Z511 + cancer) ; requalif : vide, ou le code Z d'origine d'un séjour requalifié (la maladie a pris le DP, ou le Z94 a pris le mdp d'une surveillance Z08 / Z09) ; ",
+                              "das_obligatoire : vide, ou le(s) code(s) imposé(s) en DAS (Z35.x d'une obstétrique requalifiée), déjà ajouté(s) à diagnostic_associes ; lettre = '0' quand diag2 est vide")
 FAMILLES_COLONNES <- list(
   identite_livrable = c("branche", "population", "campagne"),
   profil_clinique   = c("sexe", "age", "cage", "cage2"),
   contexte_sejour   = c("mode_hospit", "ghm2", "racine", "duree", "nbda", "type_unite", "prep_sc"),
   diagnostics       = c("diag2", "graine", "diagnostic_associes", "nb_das", "diabete", "diabete_scenario", "hta", "hta_scenario"),
-  habillage_admin   = c("mode_entree", "mode_sortie", "mdp", "repli_admin"),
+  habillage_admin   = c("mode_entree", "mode_sortie", "mdp", "das_obligatoire", "repli_admin"),   # + das_obligatoire (§29, Q2 actée) : mécanique générique, tirée avec la tenue
   typologie         = c("lettre", "DPEC", "TPEC"),
-  tracabilite       = c("id_profil", "id_scenario", "hash_das", "variante", "origine_profil", "id_selection", "variante_debut"),
+  tracabilite       = c("id_profil", "id_scenario", "hash_das", "variante", "origine_profil", "id_selection", "variante_debut", "requalif"),   # + requalif (§29, Q2 actée) : traçabilité / audit, JAMAIS dans un prompt de génération
   audit             = c("poids", "source_ref", "nb_cible", "nb_variantes_demandees", "hash_exclus"))
+# §29 (Q2 actée, arbitrage du 2026-12-24) : notes des deux colonnes nouvelles, écrites au méta du livrable (notes_colonnes).
+NOTES_COLONNES_REGLE_Z <- list(
+  requalif = "requalif : code Z d'ORIGINE d'un séjour requalifié par la règle mdp / diag2 (le DP codé était ce Z ; la maladie a pris le DP). Colonne de TRAÇABILITÉ / AUDIT, tirée avec la tenue d'habillage au poids réel : JAMAIS dans un prompt de génération (elle décrit le codage d'origine, pas le séjour à rédiger). Vide sinon.",
+  das_obligatoire = "das_obligatoire : mécanique générique — code(s) (séparés par une espace) que la tenue d'habillage IMPOSE dans les DAS du scénario (aujourd'hui : le Z35.x d'une obstétrique requalifiée). Tirée avec la tenue au poids réel ; chaque code est ajouté à diagnostic_associes à l'habillage s'il n'y est pas (nb_das recalculé, hash_das inchangé : empreinte du jeu TIRÉ). Contrôle du livrable : tout das_obligatoire figure dans diagnostic_associes. Vide sinon.")
+# Contrôle du livrable (Q2) : lignes portant un das_obligatoire, et lignes où l'un de ses codes MANQUE dans diagnostic_associes.
+controle_das_obligatoire <- function(df, col_das = "diagnostic_associes", col_obl = "das_obligatoire"){
+  if(!all(c(col_das, col_obl) %in% names(df)) || nrow(df) == 0) return(list(lignes = 0L, manquants = 0L))
+  i <- which(!is.na(df[[col_obl]]) & nzchar(trimws(as.character(df[[col_obl]])))); if(length(i) == 0) return(list(lignes = 0L, manquants = 0L))
+  das <- split_das(df[[col_das]][i]); obl <- split_das(df[[col_obl]][i])
+  list(lignes = length(i), manquants = as.integer(sum(!mapply(function(o, d) all(nettoyer_tokens_das(o) %in% d), obl, das))))
+}
 familles_colonnes <- function(noms){
   f <- lapply(FAMILLES_COLONNES, function(cols) cols[cols %in% noms]); f <- f[lengths(f) > 0]
   reste <- setdiff(noms, unlist(FAMILLES_COLONNES)); if(length(reste)) f$autres <- reste
@@ -1790,7 +1832,7 @@ planifier_reorganisation <- function(inventaire, migrer_registre = FALSE){
       if(nv == "ref_pivots_courts") poser(i, "reconnu", "30_courts/ref_pivots_courts.parquet", "copier + renommer", "le TIRABLE courts (pivots = catalogue des courts, magasin 30_courts)")
       else poser(i, "reconnu", "10_references/" %+% nv %+% ".parquet", "copier + renommer", "référence (ancien nom -> ref_*)")
       next }
-    if(grepl("^catalogue_longs_seuil/part_[A-Z]\\.parquet$", r)){ poser(i, "reconnu", "20_catalogue/catalogue_longs_seuil/" %+% b, "copier", "part du catalogue"); next }
+    if(grepl("^catalogue_longs_seuil/part_[A-Z" %+% LETTRE_SANS_DIAG %+% "]\\.parquet$", r)){ poser(i, "reconnu", "20_catalogue/catalogue_longs_seuil/" %+% b, "copier", "part du catalogue"); next }
     if(r == "catalogue_longs_seuil/_sidecar.yaml"){ poser(i, "reconnu", "20_catalogue/catalogue_longs_seuil/_meta.yaml", "convertir méta", "sidecar du catalogue -> _meta.yaml (+ clés du magasin depuis catalogue_longs_seuil_meta.yaml)"); next }
     if(r == "catalogue_longs_seuil_meta.yaml"){ poser(i, "reconnu", "20_catalogue/catalogue_longs_seuil_meta.yaml", "copier", "méta du catalogue"); next }
     if(r == "catalogue_longs_seuil.parquet"){ poser(i, "reconnu", "20_catalogue/catalogue_longs_seuil.parquet", "copier", "catalogue monofichier (non partitionné)"); next }
@@ -1934,14 +1976,32 @@ NIVEAUX_REPLI_ADMIN <- list(c("mode_hospit", "sexe", "age", "cage", "ghm2", "dia
 # cols_apport : colonnes apportées. suffixer_id : pour N > 1, id_scenario suffixé -a2..-aN à partir de la 2e tenue (unicité ;
 # aucun suffixe à N = 1 — le registre compte les jeux de DAS, les tenues admin sont un raffinement en dessous).
 # Photographie sans colonne n -> stop (magasin à régénérer).
-habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_apport = c(COLS_ADMIN, "duree"), nb_variantes = NA, nb_repli = NULL, etiquette = "longs", suffixer_id = FALSE){
+# §29 : das_obligatoires = TRUE -> après l'habillage, les codes de das_obligatoire (Z35.x d'une obstétrique requalifiée) absents
+# de diagnostic_associes y sont ajoutés (appliquer_das_obligatoire ; hash_das inchangé : « hash au tiré »). FALSE au re-habillage
+# d'un corpus ADOPTÉ (ses DAS ne sont jamais touchés par l'habillage).
+habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_apport = c(COLS_ADMIN, "duree"), nb_variantes = NA, nb_repli = NULL, etiquette = "longs", suffixer_id = FALSE, das_obligatoires = TRUE){
   d <- tibble::as_tibble(d); v <- tibble::as_tibble(v_admin)
   if(is.null(nb_repli)) nb_repli <- if(is.na(nb_variantes)) 1L else as.integer(nb_variantes)
   if(!"n" %in% names(v)) stop("habiller_admin (" %+% etiquette %+% ") : la photographie admin ne porte pas d'effectifs (colonne n) : magasin 10_references antérieur au micro-lot « v_admin : périmètre de durée + pondération » — régénérer avec FORCER_REFS <- TRUE.", call. = FALSE)
   if(!"racine" %in% names(v) && "ghm2" %in% names(v)) v$racine <- substr(as.character(v$ghm2), 1, 5)
   if(any(vapply(niveaux, function(k) "racine" %in% k, logical(1))) && !"racine" %in% names(d) && "ghm2" %in% names(d)) d$racine <- substr(as.character(d$ghm2), 1, 5)
   manq <- setdiff(cols_apport, names(v)); if(length(manq)) stop("habiller_admin : colonnes apportées absentes de v_admin : " %+% paste(manq, collapse = ", "), call. = FALSE)
-  if(nrow(d) == 0){ d$repli_admin <- integer(0); for(cc in setdiff(cols_apport, names(d))) d[[cc]] <- v[[cc]][0]; return(d) }
+  # §29 : requalif / das_obligatoire (COLS_REGLE_Z) sont des attributs du SÉJOUR photographié : ils voyagent AVEC la tenue (au
+  # poids réel, comme mdp), dès que la photographie les porte (une photographie antérieure au chantier ne les porte pas).
+  cols_apport <- union(cols_apport, intersect(COLS_REGLE_Z, names(v)))
+  # §29 : à un niveau de repli SANS diag2, une tenue de séjour « sans diag2 » (Z autonome : mdp = le Z) ne doit habiller que
+  # des scénarios sans diag2, et réciproquement (sinon : mdp = 'DP' sur un scénario sans DP, ou un Z autonome posé sur une
+  # maladie) : clé dérivée .sans_diag ajoutée à ces niveaux. Sans diag2 vide de part et d'autre, rien ne change.
+  # Q1 ACTÉE (arbitrage du 2026-12-24) : le code Z d'un Z autonome est le SUJET du séjour — il est POSÉ à la sélection (mdp_pose)
+  # et les tenues candidates sont FILTRÉES sur lui : clé .mdp_pose à TOUS les niveaux (côté tenues : le mdp des séjours sans
+  # diag2, vide sinon). Un scénario sans diag2 et sans mdp posé est un défaut de la sélection : arrêt.
+  if("diag2" %in% names(v) && "diag2" %in% names(d)){
+    v$.mdp_pose <- ifelse(is.na(v$diag2), as.character(v$mdp), NA_character_)
+    d$.mdp_pose <- if("mdp_pose" %in% names(d)) ifelse(is.na(d$diag2), as.character(d$mdp_pose), NA_character_) else NA_character_
+    if(any(is.na(d$diag2) & is.na(d$.mdp_pose))) stop("habillage " %+% etiquette %+% " : " %+% sum(is.na(d$diag2) & is.na(d$.mdp_pose)) %+% " scénario(s) sans diag2 (Z autonome) et sans mdp posé à la sélection (colonne mdp_pose) : la sélection doit poser le code Z (poser_z_autonomes).", call. = FALSE)
+    niveaux <- lapply(niveaux, function(k) c(k, ".mdp_pose"))
+  }
+  if(nrow(d) == 0){ d$repli_admin <- integer(0); d$.mdp_pose <- NULL; d$mdp_pose <- NULL; for(cc in setdiff(cols_apport, names(d))) d[[cc]] <- v[[cc]][0]; return(d) }
   d$.rid <- seq_len(nrow(d)); restants <- d[, setdiff(names(d), cols_apport), drop = FALSE]; out <- list()
   for(j in seq_along(niveaux)){
     cles <- niveaux[[j]]
@@ -1951,12 +2011,15 @@ habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_appor
     n_var <- if(j == 1) nb_variantes else nb_repli
     if(!is.na(n_var)) h <- h |> dplyr::group_by(.rid) |> dplyr::slice_sample(n = as.integer(n_var), weight_by = .n_admin) |> dplyr::ungroup()
     h$.n_admin <- NULL
+    # §29 : à un niveau sans diag2 la tenue vient d'un AUTRE diagnostic — requalif / das_obligatoire (propres au couple DP × DR
+    # du séjour photographié) n'y sont pas transportés.
+    if(!"diag2" %in% cles && nrow(h) > 0){ autre <- is.na(h$.mdp_pose); for(cc in intersect(COLS_REGLE_Z, names(h))) h[[cc]][autre] <- NA_character_ }   # Z autonome : tenue du MÊME Z, attributs gardés
     h$repli_admin <- as.integer(j - 1L); out[[j]] <- h
     restants <- restants[!restants$.rid %in% h$.rid, , drop = FALSE]
     if(nrow(restants) == 0) break
   }
   if(nrow(restants) > 0){
-    cles <- unique(c(niveaux[[length(niveaux)]], "diag2")); ex <- utils::head(unique(restants[, intersect(cles, names(restants)), drop = FALSE]), 10)
+    cles <- unique(c(setdiff(niveaux[[length(niveaux)]], ".mdp_pose"), "diag2", if(any(!is.na(restants$.mdp_pose))) ".mdp_pose")); ex <- utils::head(unique(restants[, intersect(cles, names(restants)), drop = FALSE]), 10)
     stop("habillage " %+% etiquette %+% " : aucun candidat admin à AUCUN niveau de repli pour " %+% nrow(restants) %+% " scénario(s) — profils (" %+% paste(names(ex), collapse = ", ") %+% ") : " %+%
            paste(apply(as.data.frame(ex), 1, paste, collapse = "/"), collapse = " ; ") %+% ". Jamais de NA silencieux : élargir la photographie v_admin (années) ou les niveaux de repli.", call. = FALSE)
   }
@@ -1965,7 +2028,8 @@ habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_appor
     k <- stats::ave(seq_len(nrow(res)), res$.rid, FUN = seq_along)
     res$id_scenario <- ifelse(k > 1, paste0(res$id_scenario, "-a", k), res$id_scenario)
   }
-  res$.rid <- NULL
+  res$.rid <- NULL; res$.mdp_pose <- NULL; res$mdp_pose <- NULL   # le mdp posé est désormais dans mdp (tenue filtrée sur lui)
+  if(isTRUE(das_obligatoires)) res <- appliquer_das_obligatoire(res)$df
   res
 }
 # id_scenario sans le suffixe de tenue admin (-aN) : le jeu de DAS, tel qu'inscrit au registre
@@ -2104,13 +2168,14 @@ indexer_kit <- function(kit){
                  millesime_kit = as.character(k$millesime_kit[1]), version_livraison = as.character(k$version_livraison[1]), n = nrow(k)), class = c("index_kit", "list"))
 }
 das_admis_kit <- function(codes, ik, exempts = character(0)){ codes <- as.character(codes); codes %in% ik$das_ok | codes %in% exempts }
-dp_admis_kit  <- function(codes, ik) as.character(codes) %in% ik$dp_ok
+# §29 (diag2 nullable) : un DP VIDE (Z autonome) n'a rien à contrôler côté DP — admis ; c'est son mdp (le Z) qui se valide contre le kit.
+dp_admis_kit  <- function(codes, ik){ codes <- as.character(codes); is.na(codes) | codes %in% ik$dp_ok }
 # Motif du rejet d'un code (NA = admis) : « absent du kit » (supprimé sans trace, ex. M1426), « non codable » (père interdit,
 # supprimé listé), « interdit en DAS » / « interdit en DP ».
 motif_das_kit <- function(codes, ik){ codes <- as.character(codes)
   ifelse(codes %in% ik$das_ok, NA_character_, ifelse(!codes %in% ik$codes, "absent du kit", ifelse(!codes %in% ik$codables, "non codable", "interdit en DAS"))) }
 motif_dp_kit <- function(codes, ik){ codes <- as.character(codes)
-  ifelse(codes %in% ik$dp_ok, NA_character_, ifelse(!codes %in% ik$codes, "absent du kit", ifelse(!codes %in% ik$codables, "non codable", "interdit en DP"))) }
+  ifelse(is.na(codes) | codes %in% ik$dp_ok, NA_character_, ifelse(!codes %in% ik$codes, "absent du kit", ifelse(!codes %in% ik$codables, "non codable", "interdit en DP"))) }
 
 # --- M2. Filtre des références qui FOURNISSENT des codes aux tirages (complétion des longs, saturation des courts) ---
 # filtrer_ref_kit : retire toute ligne dont un code (colonnes cols_code) est absent du kit, non codable ou interdit en DAS.
@@ -2204,14 +2269,21 @@ nettoyer_das_colle <- function(x){
 # (a) tout DP (diag2) est codable et non interdit en DP ; (b) tout DAS est codable et non interdit en DAS ; (c) aucun token
 # non-code (motif MOTIF_CODE_DAS). par_code chiffre les restes ; dont_graine = tokens hors kit PORTÉS PAR LA GRAINE du scénario
 # (longs : la graine n'est jamais filtrée — décision utilisateur du 2026-12-03 : aucune action, les restes sont comptés).
-controle_kit <- function(df, ik, motif = MOTIF_CODE_DAS, col_dp = "diag2", col_das = "diagnostic_associes", col_graine = "graine"){
+# §29 (diag2 nullable) : (a) ne porte que sur les DP REMPLIS ; (d) le mdp, quand il est un code (≠ MDP_SANS_CODE : le Z d'un
+# séjour à DP en Z, seul pour un Z autonome), se valide LUI contre le kit, comme un DP (mdp_hors_kit, position « MDP »).
+controle_kit <- function(df, ik, motif = MOTIF_CODE_DAS, col_dp = "diag2", col_das = "diagnostic_associes", col_graine = "graine", col_mdp = "mdp"){
   vide <- tibble::tibble(position = character(0), code = character(0), motif = character(0), n = integer(0), dont_graine = integer(0))
-  res <- list(lignes = nrow(df), dp_hors_kit = 0L, das_hors_kit = 0L, tokens_non_code = 0L, das_hors_kit_graine = 0L, par_code = vide)
+  res <- list(lignes = nrow(df), dp_hors_kit = 0L, das_hors_kit = 0L, tokens_non_code = 0L, das_hors_kit_graine = 0L, mdp_hors_kit = 0L, dp_vides = 0L, das_obligatoire_manquants = 0L, par_code = vide)
   if(nrow(df) == 0) return(res)
+  res$das_obligatoire_manquants <- controle_das_obligatoire(df, col_das)$manquants   # §29 (Q2) : tout das_obligatoire figure dans diagnostic_associes
   pc <- NULL
   if(col_dp %in% names(df)){
-    dp <- as.character(df[[col_dp]]); m <- motif_dp_kit(dp, ik); res$dp_hors_kit <- as.integer(sum(!is.na(m)))
+    dp <- as.character(df[[col_dp]]); m <- motif_dp_kit(dp, ik); res$dp_hors_kit <- as.integer(sum(!is.na(m))); res$dp_vides <- as.integer(sum(is.na(dp)))
     if(any(!is.na(m))) pc <- tibble::tibble(position = "DP", code = dp[!is.na(m)], motif = m[!is.na(m)], graine = FALSE)
+  }
+  if(col_mdp %in% names(df)){
+    mdp <- as.character(df[[col_mdp]]); code <- !is.na(mdp) & mdp != MDP_SANS_CODE; m <- rep(NA_character_, length(mdp)); m[code] <- motif_dp_kit(mdp[code], ik); res$mdp_hors_kit <- as.integer(sum(!is.na(m)))
+    if(any(!is.na(m))) pc <- dplyr::bind_rows(pc, tibble::tibble(position = "MDP", code = mdp[!is.na(m)], motif = m[!is.na(m)], graine = FALSE))
   }
   if(col_das %in% names(df)){
     das <- split_das(df[[col_das]]); tok <- unlist(das, use.names = FALSE)
@@ -2231,18 +2303,20 @@ controle_kit <- function(df, ik, motif = MOTIF_CODE_DAS, col_dp = "diag2", col_d
 fusionner_controles_kit <- function(liste){
   liste <- liste[!vapply(liste, is.null, logical(1))]
   if(length(liste) == 0) return(controle_kit(data.frame(), NULL))
-  r <- list(); for(k in c("lignes", "dp_hors_kit", "das_hors_kit", "tokens_non_code", "das_hors_kit_graine")) r[[k]] <- as.integer(sum(vapply(liste, function(x) as.integer(x[[k]]), integer(1))))
+  r <- list(); for(k in c("lignes", "dp_hors_kit", "das_hors_kit", "tokens_non_code", "das_hors_kit_graine", "mdp_hors_kit", "dp_vides", "das_obligatoire_manquants")) r[[k]] <- as.integer(sum(vapply(liste, function(x) as.integer(if(is.null(x[[k]])) 0L else x[[k]]), integer(1))))
   pc <- dplyr::bind_rows(lapply(liste, function(x) x$par_code))
   r$par_code <- if(nrow(pc) == 0) pc else pc |> dplyr::summarise(n = sum(n), dont_graine = sum(dont_graine), .by = c(position, code, motif)) |> dplyr::arrange(position, dplyr::desc(n), code)
   r
 }
-anomalies_kit <- function(ck) as.integer(ck$dp_hors_kit + ck$das_hors_kit + ck$tokens_non_code)
+anomalies_kit <- function(ck) as.integer(ck$dp_hors_kit + ck$das_hors_kit + ck$tokens_non_code + (if(is.null(ck$mdp_hors_kit)) 0L else ck$mdp_hors_kit) + (if(is.null(ck$das_obligatoire_manquants)) 0L else ck$das_obligatoire_manquants))   # §29 : + mdp en code hors kit, + das_obligatoire absent des DAS
 ligne_controle_kit <- function(nom, ck, informatif = FALSE){
   a <- anomalies_kit(ck)
-  sprintf("%-16s dp_hors_kit = %d ; das_hors_kit = %d (dont portés par la graine = %d) ; tokens_non_code = %d%s", nom, ck$dp_hors_kit, ck$das_hors_kit, ck$das_hors_kit_graine, ck$tokens_non_code,
+  sprintf("%-16s dp_hors_kit = %d ; das_hors_kit = %d (dont portés par la graine = %d) ; tokens_non_code = %d ; mdp_hors_kit = %d ; das_obligatoire manquants = %d ; DP vides (Z autonomes) = %d%s", nom, ck$dp_hors_kit, ck$das_hors_kit, ck$das_hors_kit_graine, ck$tokens_non_code,
+          if(is.null(ck$mdp_hors_kit)) 0L else ck$mdp_hors_kit, if(is.null(ck$das_obligatoire_manquants)) 0L else ck$das_obligatoire_manquants, if(is.null(ck$dp_vides)) 0L else ck$dp_vides,
           if(a > 0) (if(informatif) "  (informatif : corpus historique)" else "  <- ANOMALIE") else "")
 }
 meta_controle_kit <- function(ck, n_max = 50) list(dp_hors_kit = ck$dp_hors_kit, das_hors_kit = ck$das_hors_kit, das_hors_kit_graine = ck$das_hors_kit_graine, tokens_non_code = ck$tokens_non_code,
+  mdp_hors_kit = if(is.null(ck$mdp_hors_kit)) 0L else ck$mdp_hors_kit, dp_vides = if(is.null(ck$dp_vides)) 0L else ck$dp_vides, das_obligatoire_manquants = if(is.null(ck$das_obligatoire_manquants)) 0L else ck$das_obligatoire_manquants,
   par_code = if(nrow(ck$par_code) == 0) list() else lapply(seq_len(min(nrow(ck$par_code), n_max)), function(i) as.list(ck$par_code[i, ])))
 
 # --- M7. Adoption : REPLI des DAS hors kit vers l'ancêtre codable (micro-lot « repli des codes hors kit », journal §28) ---
@@ -2342,7 +2416,341 @@ rehabiller_longs_adoptes <- function(df, v_admin, typo, nb_variantes = 1L, nivea
   scen <- dplyr::n_distinct(d0$id_scenario)
   avant <- list(lignes = nrow(d0), scenarios = scen, tenues_par_scenario = if(scen > 0) round(nrow(d0) / scen, 2) else NA_real_, na_habillage = ch0$na_habillage, duree_hors_perimetre = ch0$duree_hors_perimetre)
   d <- d0[!duplicated(d0$id_scenario), setdiff(names(d0), c(cols_apport, "repli_admin")), drop = FALSE]
-  h <- habiller_admin(d, v_admin, niveaux, cols_apport, nb_variantes, NULL, "longs adoptés", suffixer_id = TRUE)
+  h <- habiller_admin(d, v_admin, niveaux, cols_apport, nb_variantes, NULL, "longs adoptés", suffixer_id = TRUE, das_obligatoires = FALSE)   # §29 : DAS d'un corpus adopté jamais touchés
   h <- typologie_sejour(h, typo, col_age = "age", col_duree = "duree")
   list(df = h, avant = avant, apres = controle_habillage(h, cols_apport, duree_perimetre, nb_variantes))
+}
+
+## ---- N. Chantier « refonte de la construction mdp / diag2 — référentiel Z sans DR » (journal §29) ----
+# OUVERTURE DU CHANTIER : briques PURES, testées, pas encore branchées dans l'extraction (prep_data porte toujours l'ancienne
+# règle ; le branchement attend les réponses d'architecture Q129-Q133). Le référentiel referentiels/z_sans_dr.csv (doctrine du
+# médecin DIM : pour chaque code Z en DP, un VERDICT en texte libre) est traduit en une ACTION machine ; la fonction
+# construire_mdp_diag2 applique ensuite la règle du brief au couple (DP, DR). PERSONNE n'arbitre dans le code : un verdict que
+# la table ne connaît pas — ou qu'elle ne sait pas traduire sans interpréter — vaut A_ARBITRER (écarté, compté, recyclable).
+
+# --- N1. Lecture et validation des deux référentiels ----------------------------------------------------------------
+COLONNES_Z_SANS_DR <- c("code", "libelle", "verdict", "justification")
+COLONNES_SYMPTOMES_HORS_R <- c("prefixe", "libelle", "justification")
+ACTIONS_Z <- c("DR_REQUIS", "SANS_DR", "REQUALIFIER", "QUARANTAINE", "A_ARBITRER")
+# Mapping verdict -> action (journal §29.2, proposé AVANT implémentation). N'y figurent QUE les verdicts sans ambiguïté, au
+# texte EXACT du CSV. Tout autre verdict — ambigu aujourd'hui (Q120 : dispositifs Z45 / Z46 ; Q121 : Z42 règle T5 ; Q123 :
+# Z718), ou nouveau demain — vaut A_ARBITRER : ajouter une ligne ici est une décision journalisée, jamais une interprétation.
+MAPPING_VERDICTS_Z <- c(
+  "sans DR (Z autonome)" = "SANS_DR",
+  "Z autonome admis (conseil génétique, couple sain)" = "SANS_DR",
+  "mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire" = "SANS_DR",
+  "Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94" = "SANS_DR",
+  "DR requis" = "DR_REQUIS",
+  "DR requis (la maladie étudiée par le protocole) ; volontaire sain = enrichissement futur" = "DR_REQUIS",
+  "DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage, enrichissement futur" = "DR_REQUIS",
+  "DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR" = "DR_REQUIS",
+  "DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp" = "DR_REQUIS",
+  "DR requis (T5) : Z85.3 si mastectomie pour tumeur, Z90.1 hors tumeur ; C50 actif → requalifier/filtrer" = "DR_REQUIS",
+  "DR requis : maladie allergique chronique, ou Z88.x/Z91.0 en DR ; filtre amont des T78.x" = "DR_REQUIS",
+  "catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier" = "REQUALIFIER",
+  "requalifier si maladie établie ; Z autonome « suspicion infirmée » si symptôme" = "REQUALIFIER",
+  "requalifier : la maladie passe en DP, contexte 'bilan préopératoire' dans le narratif" = "REQUALIFIER",
+  "requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR" = "REQUALIFIER",
+  "quarantaine" = "QUARANTAINE",
+  "quarantaine — pas clair pour l'instant" = "QUARANTAINE",
+  "à arbitrer (non tranché)" = "A_ARBITRER")
+lire_csv_doctrine <- function(chemin, colonnes, nom){
+  if(length(chemin) != 1 || is.na(chemin) || !file.exists(chemin)) stop(nom %+% " : référentiel introuvable : " %+% paste(chemin, collapse = "") %+% " (fichier de doctrine versionné dans referentiels/, mis à jour par le médecin DIM).", call. = FALSE)
+  d <- utils::read.csv(chemin, colClasses = "character", fileEncoding = "UTF-8", check.names = FALSE, na.strings = character(0), stringsAsFactors = FALSE)
+  manq <- setdiff(colonnes, names(d)); if(length(manq)) stop(nom %+% " : colonnes manquantes : " %+% paste(manq, collapse = ", ") %+% " (attendues : " %+% paste(colonnes, collapse = ", ") %+% ").", call. = FALSE)
+  if(nrow(d) == 0) stop(nom %+% " : le référentiel est vide.", call. = FALSE)
+  tibble::as_tibble(d[, colonnes, drop = FALSE])
+}
+# Empreinte de contenu d'un référentiel de doctrine (sha256 tronqué des lignes, ordre indifférent) : tracée avec la version
+# déclarée en config — elle attrape un CSV remplacé sans que la version ait été incrémentée (Q128).
+empreinte_doctrine <- function(d) substr(sha256_vec(paste(sort(enc2utf8(do.call(paste, c(unname(as.list(d)), sep = "\r"))), method = "radix"), collapse = "\n")), 1, 16)
+# z_sans_dr.csv -> tibble(code, libelle, verdict, justification, action) ; attributs : verdicts_non_mappes (tibble verdict, n —
+# ceux qui valent A_ARBITRER faute de ligne au mapping), empreinte. Codes normalisés à la forme PMSI (sans point, majuscules).
+lire_z_sans_dr <- function(chemin, mapping = MAPPING_VERDICTS_Z){
+  d <- lire_csv_doctrine(chemin, COLONNES_Z_SANS_DR, "z_sans_dr")
+  emp <- empreinte_doctrine(d)
+  d$code <- normaliser_code_kit(d$code); d$verdict <- trimws(d$verdict)
+  if(any(!grepl("^Z[0-9]{2}", d$code))) stop("z_sans_dr : codes hors chapitre XXI (Z) : " %+% paste(utils::head(d$code[!grepl("^Z[0-9]{2}", d$code)], 5), collapse = ", "), call. = FALSE)
+  if(anyDuplicated(d$code)) stop("z_sans_dr : code dupliqué : " %+% paste(utils::head(unique(d$code[duplicated(d$code)]), 5), collapse = ", "), call. = FALSE)
+  if(any(!nzchar(d$verdict))) stop("z_sans_dr : verdict vide pour " %+% paste(utils::head(d$code[!nzchar(d$verdict)], 5), collapse = ", "), call. = FALSE)
+  if(!all(mapping %in% ACTIONS_Z)) stop("z_sans_dr : action inconnue au mapping : " %+% paste(setdiff(mapping, ACTIONS_Z), collapse = ", "), call. = FALSE)
+  d$action <- unname(mapping[d$verdict]); nm <- is.na(d$action); d$action[nm] <- "A_ARBITRER"
+  attr(d, "verdicts_non_mappes") <- if(any(nm)) tibble::as_tibble(as.data.frame(table(verdict = d$verdict[nm]), responseName = "n", stringsAsFactors = FALSE)) else tibble::tibble(verdict = character(0), n = integer(0))
+  attr(d, "empreinte") <- emp
+  d
+}
+lire_symptomes_hors_r <- function(chemin){
+  d <- lire_csv_doctrine(chemin, COLONNES_SYMPTOMES_HORS_R, "symptomes_hors_r")
+  emp <- empreinte_doctrine(d)
+  d$prefixe <- normaliser_code_kit(d$prefixe)
+  if(any(!grepl("^[A-Z][0-9]{2}", d$prefixe))) stop("symptomes_hors_r : préfixe mal formé : " %+% paste(utils::head(d$prefixe[!grepl("^[A-Z][0-9]{2}", d$prefixe)], 5), collapse = ", "), call. = FALSE)
+  if(any(grepl("^R", d$prefixe))) stop("symptomes_hors_r : préfixe du chapitre XVIII (déjà un symptôme par définition) : " %+% paste(d$prefixe[grepl("^R", d$prefixe)], collapse = ", "), call. = FALSE)
+  attr(d, "empreinte") <- emp
+  d
+}
+# Les deux LISTES de la règle vivent elles aussi dans referentiels/ (complément au brief : « listes en référentiel, pas en
+# dur » — doctrine DIM, mise à jour sans chantier), même forme que symptomes_hors_r.csv (prefixe, libelle, justification),
+# préfixes à la forme ATIH sans point : un préfixe vaut le code ET toutes ses subdivisions (Z85 -> Z85.*, Z8670 -> Z86.70 et
+# ses extensions).
+#   z_admis_en_dr.csv            : les Z admis en DR d'un DP en Z (règle des doubles Z) ;
+#   symptomes_maladie_valide.csv : les symptômes qui comptent comme MALADIE VALIDE (R52.1 et ses extensions).
+lire_prefixes_doctrine <- function(chemin, nom, motif, attendu){
+  d <- lire_csv_doctrine(chemin, COLONNES_SYMPTOMES_HORS_R, nom)
+  emp <- empreinte_doctrine(d)
+  d$prefixe <- normaliser_code_kit(d$prefixe)
+  if(any(!grepl(motif, d$prefixe))) stop(nom %+% " : préfixe inattendu (" %+% attendu %+% ") : " %+% paste(utils::head(d$prefixe[!grepl(motif, d$prefixe)], 5), collapse = ", "), call. = FALSE)
+  if(anyDuplicated(d$prefixe)) stop(nom %+% " : préfixe dupliqué : " %+% paste(utils::head(unique(d$prefixe[duplicated(d$prefixe)]), 5), collapse = ", "), call. = FALSE)
+  attr(d, "empreinte") <- emp
+  d
+}
+lire_z_admis_en_dr <- function(chemin) lire_prefixes_doctrine(chemin, "z_admis_en_dr", "^Z[0-9]{2}", "un code du chapitre XXI, forme ATIH sans point")
+lire_symptomes_maladie_valide <- function(chemin) lire_prefixes_doctrine(chemin, "symptomes_maladie_valide", "^[A-T][0-9]{2}", "un code des chapitres I à XIX, forme ATIH sans point")
+# Le LOT de doctrine de la règle : les quatre référentiels lus et validés, et leur trace (version déclarée en config + empreinte
+# de contenu, par fichier) — c'est ce lot que reçoit construire_mdp_diag2, jamais une liste en dur.
+REFERENTIELS_DOCTRINE_Z <- c("z_sans_dr", "symptomes_hors_r", "z_admis_en_dr", "symptomes_maladie_valide")
+lire_doctrine_z <- function(chemins, versions = NULL, mapping = MAPPING_VERDICTS_Z){
+  manq <- setdiff(REFERENTIELS_DOCTRINE_Z, names(chemins)); if(length(manq)) stop("lire_doctrine_z : chemin non déclaré pour " %+% paste(manq, collapse = ", "), call. = FALSE)
+  z <- lire_z_sans_dr(chemins[["z_sans_dr"]], mapping); sy <- lire_symptomes_hors_r(chemins[["symptomes_hors_r"]])
+  za <- lire_z_admis_en_dr(chemins[["z_admis_en_dr"]]); mv <- lire_symptomes_maladie_valide(chemins[["symptomes_maladie_valide"]])
+  hors <- mv$prefixe[!est_symptome(mv$prefixe, sy$prefixe)]
+  if(length(hors)) stop("symptomes_maladie_valide : " %+% paste(hors, collapse = ", ") %+% " n'est pas un symptôme (ni chapitre XVIII, ni préfixe de symptomes_hors_r.csv) : l'exception est sans objet.", call. = FALSE)
+  emp <- vapply(list(z, sy, za, mv), function(d) attr(d, "empreinte"), character(1)); names(emp) <- REFERENTIELS_DOCTRINE_Z
+  list(z_ref = z, prefixes_symptomes = sy$prefixe, z_admis_en_dr = za$prefixe, exceptions_maladie = mv$prefixe,
+       trace = list(versions = if(is.null(versions)) NULL else as.list(versions[REFERENTIELS_DOCTRINE_Z]), empreintes = as.list(emp)))
+}
+
+# --- N2. Définitions du brief : SYMPTÔME, MALADIE VALIDE, Z admis en DR ----------------------------------------------
+# SYMPTÔME = chapitre XVIII (R00-R99) OU préfixe de symptomes_hors_r.csv ; exception : les préfixes de
+# symptomes_maladie_valide.csv (R52.1 et ses extensions, douleur chronique irréductible) = MALADIE VALIDE (décision de la revue
+# médicale). MALADIE VALIDE = chapitres I à XIX (A00-T98) hors symptômes. Aucune liste en dur : elles sont passées en argument.
+commence_par <- function(codes, prefixes){ codes <- as.character(codes); if(length(prefixes) == 0) return(rep(FALSE, length(codes)))
+  r <- rep(FALSE, length(codes)); for(p in prefixes) r <- r | startsWith(codes, p); r & !is.na(codes) }
+est_symptome <- function(codes, prefixes_hors_r = character(0), exceptions_maladie = character(0)){
+  codes <- as.character(codes)
+  !is.na(codes) & !commence_par(codes, exceptions_maladie) & (startsWith(codes, "R") | commence_par(codes, prefixes_hors_r))
+}
+est_maladie_valide <- function(codes, prefixes_hors_r = character(0), exceptions_maladie = character(0)){
+  codes <- as.character(codes)
+  !is.na(codes) & grepl("^[A-T][0-9]{2}", codes) & !est_symptome(codes, prefixes_hors_r, exceptions_maladie)
+}
+# Z ADMIS EN DR : referentiels/z_admis_en_dr.csv (codages validés par le guide — T5 pour Z42.1 × Z85.3 / Z90.1, S2 pour Z94,
+# principe général acté), lu par lire_z_admis_en_dr.
+# Catégories à sort particulier dans l'action REQUALIFIER (brief) : sans maladie en DR, Z03 / Z04 = Z autonome (« suspicion
+# infirmée ») ; requalifié, Z35 = DAS obligatoire du scénario. Double Z requalifié : DP en Z08 / Z09 et DR en Z94 (règle S2).
+Z_REQUALIF_AUTONOME <- c("Z03", "Z04"); Z_REQUALIF_DAS_OBLIGATOIRE <- "Z35"
+Z_SURVEILLANCE <- c("Z08", "Z09"); Z_TRANSPLANTE <- "Z94"
+
+# --- N3. La règle : UNE fonction pure ------------------------------------------------------------------------------
+# construire_mdp_diag2(dp, dr, doctrine) -> tibble, une ligne par séjour (doctrine : le lot de lire_doctrine_z) :
+#   mdp, diag2      : NA pour un séjour écarté ; diag2 NA aussi pour un « Z autonome » (séjour sans pathologie principale) ;
+#   requalif        : NA, ou le code Z d'origine d'un séjour requalifié ;
+#   das_obligatoire : NA, ou le(s) code(s) imposé(s) en DAS (Z35.x d'une obstétrique requalifiée ; mécanisme générique : codes
+#                     séparés par une espace) ;
+#   cas             : "conforme" | "z_autonome" | "requalifie" | "ecarte" ;
+#   motif_ecart     : NA, ou le motif (MOTIFS_ECART_Z) ;
+#   action          : NA (DP hors Z) ou l'action du référentiel (A_ARBITRER aussi pour un Z absent du référentiel, Q126) ;
+#   dr_perdu        : TRUE pour un DP hors Z dont le DR est rempli (il est perdu, comme avant : mesure Q-a du brief).
+# Ordre des décisions : (1) DP hors Z : inchangé ; (2) action du référentiel sur le code DP (appariement exact) ; QUARANTAINE /
+# A_ARBITRER écartent sans regarder le DR ; (3) DR en Z -> règle des doubles Z, le cas SPÉCIFIQUE d'abord (Z08 / Z09 × Z94 :
+# le Z94 prend le DP — Q125) puis la liste des Z admis en DR, sinon écarté ; (4) DR ni maladie valide, ni symptôme, ni Z, ni
+# vide (chapitres XX, XXII, code mal formé) : écarté (Q127). Un DR vide est NA ou "".
+MOTIFS_ECART_Z <- c(quarantaine = "quarantaine", a_arbitrer = "à arbitrer (verdict non tranché ou non mappé)", hors_referentiel = "DP en Z absent du référentiel",
+                    dr_absent = "DR requis absent", dr_symptome = "DR symptôme", requalif_sans_maladie = "requalification sans maladie en DR",
+                    double_z = "double Z non admis", dr_hors_champ = "DR hors champ (ni maladie, ni symptôme, ni Z)")
+construire_mdp_diag2 <- function(dp, dr, doctrine, z35_sans_dr_ecarte = TRUE){
+  manq <- setdiff(c("z_ref", "prefixes_symptomes", "z_admis_en_dr", "exceptions_maladie"), names(doctrine))
+  if(!is.list(doctrine) || length(manq)) stop("construire_mdp_diag2 : doctrine incomplète (lire_doctrine_z) — manque : " %+% paste(manq, collapse = ", "), call. = FALSE)
+  z_ref <- doctrine$z_ref; prefixes_symptomes <- doctrine$prefixes_symptomes; exceptions_maladie <- doctrine$exceptions_maladie
+  dp <- normaliser_code_kit(dp); dp[is.na(dp) | !nzchar(dp)] <- NA_character_
+  dr <- as.character(dr); dr[!is.na(dr)] <- normaliser_code_kit(dr[!is.na(dr)]); dr[!is.na(dr) & !nzchar(dr)] <- NA_character_
+  n <- length(dp); if(length(dr) != n) stop("construire_mdp_diag2 : dp et dr de longueurs différentes.", call. = FALSE)
+  if(!all(c("code", "action") %in% names(z_ref))) stop("construire_mdp_diag2 : z_ref doit porter code et action (lire_z_sans_dr).", call. = FALSE)
+  na <- rep(NA_character_, n)
+  mdp <- na; diag2 <- na; requalif <- na; das_obl <- na; cas <- na; motif <- na
+  poser <- function(i, m, d, c, rq = NULL, dobl = NULL, mo = NULL){ if(!any(i)) return(invisible())
+    mdp[i] <<- if(length(m) == 1) m else m[i]; diag2[i] <<- if(length(d) == 1) d else d[i]; cas[i] <<- c
+    if(!is.null(rq)) requalif[i] <<- rq[i]; if(!is.null(dobl)) das_obl[i] <<- dobl[i]; if(!is.null(mo)) motif[i] <<- MOTIFS_ECART_Z[[mo]] }
+  z <- !is.na(dp) & startsWith(dp, "Z"); vide <- is.na(dr)
+  action <- na; action[z] <- z_ref$action[match(dp[z], z_ref$code)]; hors_ref <- z & is.na(action); action[hors_ref] <- "A_ARBITRER"
+  dr_z <- !vide & startsWith(dr, "Z"); dr_mal <- est_maladie_valide(dr, prefixes_symptomes, exceptions_maladie); dr_sym <- est_symptome(dr, prefixes_symptomes, exceptions_maladie)
+  dr_autre <- !vide & !dr_z & !dr_mal & !dr_sym
+  # (1) DP hors Z (DP vide compris : rien à construire d'autre que l'ancienne règle)
+  poser(!z, "DP", dp, "conforme")
+  # (2) écarts décidés par le référentiel seul
+  poser(z & action == "QUARANTAINE", NA_character_, NA_character_, "ecarte", mo = "quarantaine")
+  poser(hors_ref, NA_character_, NA_character_, "ecarte", mo = "hors_referentiel")
+  poser(z & action == "A_ARBITRER" & !hors_ref, NA_character_, NA_character_, "ecarte", mo = "a_arbitrer")
+  actif <- z & action %in% c("SANS_DR", "DR_REQUIS", "REQUALIFIER")
+  # (3) doubles Z — le cas spécifique d'abord
+  dz <- actif & dr_z
+  s2 <- dz & commence_par(dp, Z_SURVEILLANCE) & commence_par(dr, Z_TRANSPLANTE)
+  poser(s2, dr, NA_character_, "requalifie", rq = dp)
+  adm <- dz & !s2 & commence_par(dr, doctrine$z_admis_en_dr)
+  poser(adm, dp, dr, "conforme")
+  poser(dz & !s2 & !adm, NA_character_, NA_character_, "ecarte", mo = "double_z")
+  # (4) DR hors champ
+  poser(actif & dr_autre, NA_character_, NA_character_, "ecarte", mo = "dr_hors_champ")
+  # SANS_DR
+  a <- actif & action == "SANS_DR"
+  poser(a & vide, dp, NA_character_, "z_autonome")
+  poser(a & dr_mal, dp, dr, "conforme")
+  poser(a & dr_sym, NA_character_, NA_character_, "ecarte", mo = "dr_symptome")
+  # DR_REQUIS
+  a <- actif & action == "DR_REQUIS"
+  poser(a & dr_mal, dp, dr, "conforme")
+  poser(a & vide, NA_character_, NA_character_, "ecarte", mo = "dr_absent")
+  poser(a & dr_sym, NA_character_, NA_character_, "ecarte", mo = "dr_symptome")
+  # REQUALIFIER
+  a <- actif & action == "REQUALIFIER"
+  obl <- ifelse(commence_par(dp, Z_REQUALIF_DAS_OBLIGATOIRE), dp, NA_character_)
+  poser(a & dr_mal, "DP", dr, "requalifie", rq = dp, dobl = obl)
+  sans <- a & (vide | dr_sym); auto <- sans & (commence_par(dp, Z_REQUALIF_AUTONOME) | (!isTRUE(z35_sans_dr_ecarte) & commence_par(dp, Z_REQUALIF_DAS_OBLIGATOIRE)))
+  poser(auto, dp, NA_character_, "z_autonome")
+  poser(sans & !auto, NA_character_, NA_character_, "ecarte", mo = "requalif_sans_maladie")
+  if(anyNA(cas)) stop("construire_mdp_diag2 : " %+% sum(is.na(cas)) %+% " séjour(s) sans décision (défaut de la règle) — ex. DP / DR : " %+% paste(utils::head(paste(dp[is.na(cas)], dr[is.na(cas)], sep = " / "), 5), collapse = " ; "), call. = FALSE)
+  tibble::tibble(mdp = mdp, diag2 = diag2, requalif = requalif, das_obligatoire = das_obl, cas = cas, motif_ecart = motif, action = action, dr_perdu = !z & !vide)
+}
+# Effectifs de la règle : par cas (conformes / Z autonomes / requalifiés / écartés) et, pour les écartés, par motif puis par code
+# DP ; compteur Q-a (DP hors Z à DR rempli). `poids` : effectif porté par chaque ligne (1 par défaut).
+effectifs_regle_z <- function(res, dp = NULL, poids = NULL){
+  w <- if(is.null(poids)) rep(1, nrow(res)) else as.numeric(poids)
+  somme <- function(i) sum(w[i])
+  par_cas <- vapply(c("conforme", "z_autonome", "requalifie", "ecarte"), function(k) somme(res$cas == k), numeric(1))
+  ec <- res$cas == "ecarte"
+  par_motif <- if(any(ec)) vapply(split(w[ec], res$motif_ecart[ec]), sum, numeric(1)) else stats::setNames(numeric(0), character(0))
+  par_code <- if(any(ec) && !is.null(dp)) tibble::tibble(dp = normaliser_code_kit(dp)[ec], motif_ecart = res$motif_ecart[ec], n = w[ec]) |> dplyr::summarise(n = sum(n), .by = c(motif_ecart, dp)) |> dplyr::arrange(motif_ecart, dplyr::desc(n), dp)
+              else tibble::tibble(motif_ecart = character(0), dp = character(0), n = numeric(0))
+  par_motif <- par_motif[order(-par_motif, names(par_motif))]
+  par_code <- par_code[order(match(par_code$motif_ecart, names(par_motif)), -par_code$n, par_code$dp, method = "radix"), , drop = FALSE]   # Q3 actée : motifs PUIS codes triés par volume décroissant (liste de travail du DIM)
+  list(total = sum(w), par_cas = par_cas, conformes_dont_dp_en_z = somme(res$cas == "conforme" & !is.na(res$action)), ecartes_par_motif = par_motif, ecartes_par_code = par_code,
+       dr_perdu = somme(res$dr_perdu))
+}
+
+# --- N4. Branchement : table de décision pour l'extraction, colonnes nouvelles, trace aux métas ----------------------
+# Égalité de codes SÛRE face au vide (diag2 nullable) : deux vides sont égaux, un vide n'égale aucun code ; jamais de NA.
+meme_code <- function(a, b){ a <- as.character(a); b <- as.character(b); (is.na(a) & is.na(b)) | (!is.na(a) & !is.na(b) & a == b) }
+MDP_SANS_CODE <- "DP"                              # valeur de mdp quand le motif de prise en charge EST le diagnostic principal (diag2)
+COLS_REGLE_Z  <- c("requalif", "das_obligatoire")   # colonnes nouvelles : portées par prep_data, photographiées avec la tenue admin, exportées
+# decisions_regle_z(couples, doctrine) : couples = tibble(dp, dr, n) — les couples (DP, DR) DISTINCTS de l'extraction et leurs
+# effectifs (agrégat, aucune donnée au grain séjour). Applique LA fonction de la règle (construire_mdp_diag2) à chaque couple et rend :
+#   table     : la table de décision des DP en Z, à joindre en base sur (dp, dr_cle) — dr_cle = le DR, chaîne vide si absent (une
+#               jointure SQL n'apparie pas deux NULL) : mdp_z, diag2_z, requalif, das_obligatoire, regle_garde (1 gardé / 0 écarté) ;
+#   effectifs : effectifs_regle_z pondéré par n (par cas, écartés par motif et par code, compteur Q-a).
+# Les DP hors Z n'entrent PAS dans la table : pour eux la règle est l'identité (mdp = 'DP', diag2 = le DP), posée en base par
+# l'absence d'appariement — et VÉRIFIÉE ici sur chaque couple (arrêt sinon : la table et la fonction ne peuvent pas diverger).
+decisions_regle_z <- function(couples, doctrine, z35_sans_dr_ecarte = TRUE){
+  manq <- setdiff(c("dp", "dr", "n"), names(couples)); if(length(manq)) stop("decisions_regle_z : colonnes manquantes : " %+% paste(manq, collapse = ", "), call. = FALSE)
+  dp <- as.character(couples$dp); dr <- as.character(couples$dr)
+  res <- construire_mdp_diag2(dp, dr, doctrine, z35_sans_dr_ecarte)
+  z <- !is.na(res$action)
+  if(any(!z & (res$mdp != MDP_SANS_CODE | res$cas != "conforme" | !meme_code(res$diag2, { d0 <- normaliser_code_kit(dp); d0[is.na(dp) | !nzchar(d0)] <- NA_character_; d0 })))) stop("decisions_regle_z : un DP hors Z ne rend pas l'identité (défaut de la règle).", call. = FALSE)
+  tab <- tibble::tibble(dp = dp[z], dr_cle = ifelse(is.na(dr[z]), "", dr[z]), mdp_z = res$mdp[z], diag2_z = res$diag2[z], requalif = res$requalif[z], das_obligatoire = res$das_obligatoire[z],
+                        regle_garde = as.integer(res$cas[z] != "ecarte"))
+  tab <- tab[!duplicated(tab[, c("dp", "dr_cle")]), , drop = FALSE]   # DR NULL et DR chaîne vide : même clé, même décision
+  list(table = tab, effectifs = effectifs_regle_z(res, dp, as.numeric(couples$n)))
+}
+# Effectifs de la règle -> liste prête pour un méta yaml (méta d'extraction) : par cas, écartés par motif et par code DP (tous
+# les codes : « compté par code au méta », recyclables sous une version suivante du référentiel), compteur Q-a.
+meta_effectifs_regle_z <- function(eff){
+  pc <- eff$ecartes_par_code
+  list(sejours = eff$total, conformes = eff$par_cas[["conforme"]], conformes_dont_dp_en_z = eff$conformes_dont_dp_en_z, z_autonomes = eff$par_cas[["z_autonome"]], requalifies = eff$par_cas[["requalifie"]],
+       ecartes = eff$par_cas[["ecarte"]], ecartes_par_motif = as.list(eff$ecartes_par_motif),
+       ecartes_par_code = if(nrow(pc) == 0) list() else lapply(split(pc, factor(pc$motif_ecart, unique(pc$motif_ecart))), function(d) as.list(stats::setNames(d$n, d$dp))),
+       dp_hors_z_avec_dr_perdu = eff$dr_perdu,
+       note = "règle mdp / diag2 du référentiel Z sans DR (journal §29) appliquée à l'extraction ; écartés = exclus de prep_data, jamais supprimés de la base : ré-extraits sous une version suivante du référentiel ; ecartes_par_code = MOTIF × CODE DP, motifs et codes triés par volume décroissant (liste de travail du médecin DIM) ; dp_hors_z_avec_dr_perdu = mesure Q-a (DR rempli d'un DP hors Z, non repris)",
+       note_diffusion = "méta INTERNE à la plateforme : aucun seuil. Si ce tableau sort un jour de la plateforme, les effectifs < 11 doivent être masqués.")
+}
+# Lignes de console / de rapport des effectifs de la règle (une année).
+lignes_effectifs_regle_z <- function(an, eff){
+  m <- eff$ecartes_par_motif
+  c(sprintf("règle mdp / diag2 20%s : %s séjours ; conformes = %s (dont DP en Z = %s) ; Z autonomes = %s ; requalifiés = %s ; ÉCARTÉS = %s ; DP hors Z à DR rempli (perdu, Q-a) = %s",
+            an, eff$total, eff$par_cas[["conforme"]], eff$conformes_dont_dp_en_z, eff$par_cas[["z_autonome"]], eff$par_cas[["requalifie"]], eff$par_cas[["ecarte"]], eff$dr_perdu),
+    if(length(m)) "   écartés par motif : " %+% paste(sprintf("%s = %s", names(m), m), collapse = " ; "))
+}
+# Signature de la doctrine (version déclarée + empreinte de contenu, par référentiel) : LA clé des magasins construits depuis
+# prep_data (CLE_DOCTRINE_Z) — un référentiel modifié (ou une version incrémentée) met ces magasins en écart : régénération.
+signature_doctrine_z <- function(doctrine) paste(vapply(REFERENTIELS_DOCTRINE_Z, function(r) sprintf("%s %s %s", r, if(is.null(doctrine$trace$versions[[r]])) "?" else doctrine$trace$versions[[r]], doctrine$trace$empreintes[[r]]), character(1)), collapse = " | ")
+# DAS OBLIGATOIRES (mécanisme générique ; aujourd'hui : le Z35.x d'une obstétrique requalifiée) : après l'habillage, chaque code de
+# das_obligatoire (séparés par une espace) absent de diagnostic_associes y est AJOUTÉ (en queue), nb_das recalculé. Doctrine
+# « livrable au kit, hash au tiré » (§28) : hash_das — l'empreinte du jeu de DAS TIRÉ, inscrite au registre — n'est pas recalculé.
+# ik (kit) fourni : un code obligatoire non admis en DAS au kit n'est pas ajouté (compté). Retourne list(df, n_lignes, n_ajouts,
+# n_deja_presents, n_hors_kit, codes).
+appliquer_das_obligatoire <- function(df, ik = NULL, col_das = "diagnostic_associes", col_obl = "das_obligatoire"){
+  res <- list(df = df, n_lignes = 0L, n_ajouts = 0L, n_deja_presents = 0L, n_hors_kit = 0L, codes = stats::setNames(integer(0), character(0)))
+  if(!col_obl %in% names(df) || !col_das %in% names(df) || nrow(df) == 0) return(res)
+  i <- which(!is.na(df[[col_obl]]) & nzchar(trimws(as.character(df[[col_obl]])))); if(length(i) == 0) return(res)
+  das <- split_das(df[[col_das]][i]); obl <- split_das(df[[col_obl]][i]); aj <- character(0)
+  for(j in seq_along(i)){
+    d <- nettoyer_tokens_das(das[[j]]); o <- unique(nettoyer_tokens_das(obl[[j]]))
+    deja <- o %in% d; hk <- !deja & !(if(is.null(ik)) rep(TRUE, length(o)) else das_admis_kit(o, ik))
+    res$n_deja_presents <- res$n_deja_presents + sum(deja); res$n_hors_kit <- res$n_hors_kit + sum(hk)
+    plus <- o[!deja & !hk]; aj <- c(aj, plus)
+    if(length(plus)) df[[col_das]][i[j]] <- paste(c(das[[j]], plus), collapse = " ")
+  }
+  res$n_lignes <- length(i); res$n_ajouts <- length(aj); if(length(aj)){ t <- table(aj); res$codes <- stats::setNames(as.integer(t), names(t)) }
+  if("nb_das" %in% names(df)) df <- recalculer_nb_das(df)$df
+  res$df <- df; res
+}
+
+# --- N5. Q1 actée (arbitrage du 2026-12-24) : le code Z d'un Z autonome est POSÉ à la sélection ------------------------------
+# Principe : l'identité suit le sujet clinique du document, l'habillage suit la tenue. Sous l'ancienne règle le Z d'un séjour
+# « Z sans DR » était dans diag2, donc dans l'identité du profil ; la nouvelle règle le déplace vers mdp (hors pivots). Sans
+# toucher aux recettes figées (id_v1, id_courts_v1 : un profil sans diag2 par strate), on lui rend son rôle discriminant :
+#   - ref_z_autonomes (référence du magasin 10_references, interne, seuillée n > SEUIL_PIVOT) : strate × code Z × effectif réel,
+#     fabriquée depuis prep_data (longs : AN_REF, DUREE_LONGS ; courts : ANS_COURTS, DUREE_COURTS — les périmètres des photographies) ;
+#   - poser_z_autonomes : à la sélection, chaque profil sans diag2 est ÉCLATÉ en une ligne par code Z de sa strate, poids réparti
+#     au prorata des effectifs réels (niveaux de repli NIVEAUX_Z_AUTONOMES) ; mdp_pose = le Z ; dp_quota = le Z (diag2 sinon) :
+#     les quotas « par DP » traitent chaque code Z comme un DP à part entière ; Z non admis au kit jamais posé ; profil sans
+#     aucun Z connu dans sa strate : non sélectionnable (compté) ;
+#   - decaler_variantes_partagees : les lignes d'un même id_profil (même profil, Z différents) reçoivent des plages de
+#     variantes disjointes (id_scenario = id_profil-variante reste unique) ;
+#   - hash_das étendu au Z (hash_das_de) ; tenue filtrée sur le mdp posé (habiller_admin).
+NIVEAUX_Z_AUTONOMES <- list(long  = list(c("mode_hospit", "sexe", "age", "cage", "ghm2"), c("mode_hospit", "sexe", "cage", "ghm2"), c("mode_hospit", "cage", "racine")),
+                            court = list(c("mode_hospit", "sexe", "cage", "ghm2", "duree")))
+COLONNES_REF_Z_AUTONOMES <- c("branche", "mode_hospit", "sexe", "age", "cage", "racine", "ghm2", "duree", "mdp", "n")
+poser_z_autonomes <- function(d, ref_z, branche, ik = NULL, col_poids = "poids"){
+  d <- tibble::as_tibble(d); sans <- is.na(d$diag2)
+  d$mdp_pose <- NA_character_; d$dp_quota <- as.character(d$diag2)
+  res <- list(d = d, n_profils = as.integer(sum(sans)), n_sans_z = 0L, codes_hors_kit = character(0), codes = character(0))
+  if(!any(sans)) return(res)
+  manq <- setdiff(COLONNES_REF_Z_AUTONOMES, names(ref_z)); if(length(manq)) stop("poser_z_autonomes : ref_z_autonomes sans les colonnes " %+% paste(manq, collapse = ", ") %+% " (magasin 10_references à régénérer : FORCER_REFS <- TRUE).", call. = FALSE)
+  r <- tibble::as_tibble(ref_z); r <- r[r$branche == branche, , drop = FALSE]
+  if(!is.null(ik)){ hk <- !dp_admis_kit(r$mdp, ik) | is.na(r$mdp); res$codes_hors_kit <- sort(unique(as.character(r$mdp[hk]))); r <- r[!hk, , drop = FALSE] }
+  d$.ord <- seq_len(nrow(d)); z <- d[sans, , drop = FALSE]; if(!"racine" %in% names(z)) z$racine <- substr(as.character(z$ghm2), 1, 5)
+  rest <- z; out <- list()
+  for(cles in NIVEAUX_Z_AUTONOMES[[branche]]){
+    if(nrow(r) == 0 || nrow(rest) == 0) break
+    cand <- r |> dplyr::summarise(.n_z = sum(n), .by = dplyr::all_of(c(cles, "mdp")))
+    cand$.k <- do.call(cle_strate, unname(as.list(cand[, cles, drop = FALSE]))); rest$.k <- do.call(cle_strate, unname(as.list(rest[, cles, drop = FALSE])))
+    h <- dplyr::inner_join(rest, cand[, c(".k", "mdp", ".n_z")] |> dplyr::rename(.mdp_z = mdp), by = ".k", relationship = "many-to-many")
+    if(nrow(h) > 0){ h[[col_poids]] <- as.numeric(h[[col_poids]]) * h$.n_z / stats::ave(h$.n_z, h$.ord, FUN = sum); out[[length(out) + 1L]] <- h; rest <- rest[!rest$.ord %in% h$.ord, , drop = FALSE] }
+  }
+  res$n_sans_z <- as.integer(nrow(rest))
+  e <- dplyr::bind_rows(out)
+  if(nrow(e) > 0){ e$mdp_pose <- e$.mdp_z; e$dp_quota <- e$.mdp_z; res$codes <- sort(unique(e$.mdp_z)) }
+  d[[col_poids]] <- as.numeric(d[[col_poids]])
+  tout <- dplyr::bind_rows(d[!sans, , drop = FALSE], e); tout <- tout[order(tout$.ord, tout$mdp_pose, method = "radix"), intersect(names(d), names(tout)), drop = FALSE]
+  if(!"racine" %in% names(d)) tout$racine <- NULL
+  tout$.ord <- NULL; res$d <- tout
+  res
+}
+texte_z_autonomes <- function(pz) sprintf("Z autonomes : %d profil(s) sans diag2 ; code Z posé depuis ref_z_autonomes (%d code(s) : %s)%s%s", pz$n_profils, length(pz$codes), if(length(pz$codes)) paste(utils::head(pz$codes, 20), collapse = ", ") else "aucun",
+  if(pz$n_sans_z > 0) sprintf(" ; %d profil(s) sans aucun Z connu dans leur strate : non sélectionnables", pz$n_sans_z) else "", if(length(pz$codes_hors_kit)) " ; Z non admis au kit, jamais posés : " %+% paste(pz$codes_hors_kit, collapse = ", ") else "")
+# Plages de variantes disjointes pour les lignes qui partagent un id_profil (un profil sans diag2 éclaté en plusieurs Z).
+decaler_variantes_partagees <- function(p, col_n){
+  if(nrow(p) == 0 || !all(c("id_profil", "variante_debut", col_n) %in% names(p)) || !any(duplicated(p$id_profil))) return(p)
+  p$variante_debut <- as.integer(p$variante_debut + stats::ave(as.numeric(p[[col_n]]), p$id_profil, FUN = function(v) cumsum(v) - v))
+  p
+}
+# Modes historiques (sans pose à la sélection) : UN code Z tiré par scénario sans diag2, au poids de ref_z_autonomes (mêmes
+# niveaux de repli) ; un scénario dont la strate ne connaît aucun Z est retiré (compté, imprimé) — jamais habillé au hasard.
+tirer_z_autonomes <- function(d, ref_z, branche, ik = NULL){
+  d <- tibble::as_tibble(d); if(!"mdp_pose" %in% names(d)) d$mdp_pose <- NA_character_
+  i <- which(is.na(d$diag2) & is.na(d$mdp_pose)); if(length(i) == 0) return(d)
+  z <- d[i, setdiff(names(d), "mdp_pose"), drop = FALSE]; z$.w <- 1; z$.i <- i
+  pz <- poser_z_autonomes(z, ref_z, branche, ik, col_poids = ".w")$d
+  if(nrow(pz) > 0){ ch <- pz |> dplyr::group_by(.i) |> dplyr::slice_sample(n = 1, weight_by = .w) |> dplyr::ungroup(); d$mdp_pose[ch$.i] <- ch$mdp_pose }
+  sans <- is.na(d$diag2) & is.na(d$mdp_pose)
+  if(any(sans)){ cat(sprintf("Z autonomes : %d scénario(s) sans diag2 dont la strate ne connaît aucun code Z (ref_z_autonomes) : retirés avant l'habillage\n", sum(sans))); d <- d[!sans, , drop = FALSE] }
+  d
 }

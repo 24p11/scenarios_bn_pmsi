@@ -91,7 +91,26 @@ b110 <- pd |> dplyr::filter(ident %in% IDENT_B110) |> dplyr::arrange(ident)
 ok("B1-10 : HC+SC -> SC/prep_sc 1 ; HC+UHCD -> HC ; UHCD seul -> UHCD ; GERIATRIE+SC -> SC",
    identical(b110$ident, unname(IDENT_B110)) && identical(b110$type_unite, c("SC", "HC", "UHCD", "SC")) && identical(b110$prep_sc, c(1, 0, 0, 1)))
 ok("règle cage2 : mineur > 14 ans en GHM C -> ge_18", { p <- pd |> dplyr::filter(age == "lt_18", substr(ghm2,3,3) == "C", cage == "[15-18["); nrow(p) == 0 || all(p$cage2 == "ge_18") })
-ok("diag2 = DR quand DP en Z", all(pd$diag2[pd$mdp != "DP"] == "C189"))
+# Chantier « refonte mdp / diag2 — référentiel Z sans DR » (journal §29) : l'ancienne assertion (« diag2 = DR quand DP en Z », vraie
+# de TOUT prep_data) ne vaut plus que pour les séjours aléatoires (Z511 + C189, cas conforme) ; les fixtures FIXTURES_Z du
+# générateur exercent chaque branche de la règle.
+IDENT_Z <- fx$IDENT_Z; pd_alea <- pd[!pd$ident %in% unlist(IDENT_Z), ]
+ok("règle mdp / diag2 — séjours aléatoires : Z511 + C189 -> mdp = Z511, diag2 = C189 (cas conforme : identique à l'ancienne règle) ; aucun diag2 vide, aucune requalification",
+   all(pd_alea$diag2[pd_alea$mdp != "DP"] == "C189") && all(pd_alea$mdp %in% c("DP", "Z511")) && !anyNA(pd_alea$diag2) && all(is.na(pd_alea$requalif)) && all(is.na(pd_alea$das_obligatoire)))
+ok("règle mdp / diag2 — fixtures GARDÉES, une par branche (8 séjours chacune : 4 longs + 4 courts) : Z autonome (mdp = le Z, diag2 VIDE) ; SANS_DR + maladie ; requalifié Z03 (la maladie prend le DP, requalif = le Z) ; requalifié Z35 (+ Z350 en das_obligatoire) ; Z03 sans DR -> Z autonome ; double Z admis ; Z09 × Z94 -> le Z94 prend le mdp, diag2 vide, requalif = Z090 ; DP hors Z à DR rempli : inchangé",
+   { u <- function(cas){ f <- pd[pd$ident %in% IDENT_Z[[cas]], ]; c(nrow(f), unique(paste(f$mdp, f$diag2, f$requalif, f$das_obligatoire, sep = "|"))) }
+     identical(u("sans_dr_autonome"), c("8", "Z431|NA|NA|NA")) && identical(u("sans_dr_avec_maladie"), c("8", "Z940|N185|NA|NA")) && identical(u("requalif_z03"), c("8", "DP|K359|Z038|NA")) &&
+       identical(u("requalif_z35"), c("8", "DP|O244|Z350|Z350")) && identical(u("requalif_z03_autonome"), c("8", "Z038|NA|NA|NA")) && identical(u("double_z_admis"), c("8", "Z421|Z853|NA|NA")) &&
+       identical(u("double_z_s2"), c("8", "Z940|NA|Z090|NA")) && identical(u("dp_hors_z_dr_perdu"), c("1", "DP|J449|NA|NA")) })
+CAS_ECARTES <- c("dr_requis_absent", "dr_requis_symptome", "requalif_z35_sans_dr", "double_z_ecarte", "quarantaine", "a_arbitrer", "hors_referentiel", "dr_hors_champ")
+ok("Q3 actée — écart À L'EXTRACTION : AUCUN séjour écarté dans prep_data transmise (une fixture par motif d'écart) ; comptes EXACTS au méta d'extraction (00_partiels/_meta.yaml, champ regle_z, par année) par MOTIF × CODE DP ; Z autonomes, requalifiés, conformes en Z et compteur Q-a (DP hors Z à DR rempli) exacts ; années sans fixture : zéro écarté",
+   { m <- yaml::read_yaml(FICHIER_PARTIELS_META())$regle_z; m26 <- m[["2026"]]; pc <- m26$ecartes_par_code; M <- MOTIFS_ECART_Z
+     !any(pd$ident %in% unlist(IDENT_Z[CAS_ECARTES])) && setequal(names(IDENT_Z), fx$FIXTURES_Z$cas) && length(unlist(IDENT_Z[CAS_ECARTES])) == 16 &&
+       m26$sejours == nrow(pd) + 16 && m26$ecartes == 16 && m26$z_autonomes == 16 && m26$requalifies == 24 && m26$dp_hors_z_avec_dr_perdu == 1 && m26$conformes == nrow(pd) - 40 &&
+       m26$conformes_dont_dp_en_z == sum(pd_alea$mdp == "Z511") + 16 && setequal(names(m26$ecartes_par_motif), unname(M)) && all(unlist(m26$ecartes_par_motif) == 2) &&
+       identical(pc[[M[["dr_absent"]]]], list(Z511 = 2)) && identical(pc[[M[["dr_symptome"]]]], list(Z511 = 2)) && identical(pc[[M[["requalif_sans_maladie"]]]], list(Z350 = 2)) && identical(pc[[M[["double_z"]]]], list(Z511 = 2)) &&
+       identical(pc[[M[["quarantaine"]]]], list(Z712 = 2)) && identical(pc[[M[["a_arbitrer"]]]], list(Z450 = 2)) && identical(pc[[M[["hors_referentiel"]]]], list(Z370 = 2)) && identical(pc[[M[["dr_hors_champ"]]]], list(Z511 = 2)) &&
+       all(vapply(m[setdiff(names(m), "2026")], function(x) x$ecartes == 0 && x$z_autonomes == 0 && x$requalifies == 0, logical(1))) })
 pd17 <- pRatihque::atihble(conn, "prep_data_17") |> dplyr::collect()
 ok("millésime 17 : mêmes colonnes, raac NA, une ligne par ident", identical(names(pd17), names(pd)) && all(is.na(pd17$raac)) && !any(duplicated(pd17$ident)))
 ok("magasin 00_partiels : 4 parquet + _meta.yaml (clés bloquantes)",
@@ -123,7 +142,7 @@ ok("pivots_courts : pivots + nb > seuil ; le TIRABLE vit dans 30_courts (+ _meta
      !file.exists(file.path(DIR_REFERENCES, "ref_pivots_courts.parquet")) && file.exists(FICHIER_COURTS_META()) && identical(unlist(yaml::read_yaml(FICHIER_COURTS_META())$ANS_COURTS), 26L) && yaml::read_yaml(FICHIER_COURTS_META())$n_pivots == nrow(df_pc))
 ok("ref_v_admin_longs : photographie SANS nbda (décision revue clinique), colonnes = clés CLES_ADMIN_LONGS + admin + duree + effectif n ; méta des références porte CLES_ADMIN_LONGS, ANS_COURTS, DUREE_LONGS / DUREE_COURTS",
    { va <- arrow::read_parquet(file.path(DIR_REFERENCES, "ref_v_admin_longs.parquet")); mr <- yaml::read_yaml(FICHIER_REFERENCES_META())
-     !"nbda" %in% names(va) && setequal(names(va), c(CLES_ADMIN_LONGS, COLS_ADMIN, "duree", "n")) && !anyDuplicated(va[, setdiff(names(va), "n")]) && all(va$n >= 1) && identical(unlist(mr$CLES_ADMIN_LONGS), CLES_ADMIN_LONGS) && identical(unlist(mr$ANS_COURTS), 26L) &&
+     !"nbda" %in% names(va) && setequal(names(va), c(CLES_ADMIN_LONGS, COLS_ADMIN, COLS_REGLE_Z, "duree", "n")) && !anyDuplicated(va[, setdiff(names(va), "n")]) && all(va$n >= 1) && identical(unlist(mr$CLES_ADMIN_LONGS), CLES_ADMIN_LONGS) && identical(unlist(mr$ANS_COURTS), 26L) &&
        identical(as.integer(unlist(mr$DUREE_LONGS)), as.integer(DUREE_LONGS)) && identical(as.integer(unlist(mr$DUREE_COURTS)), as.integer(DUREE_COURTS)) })
 ok("Q72 : aucun candidat admin hors du périmètre de durée de sa branche (longs : DUREE_LONGS ; courts : DUREE_COURTS), la base contenant des séjours des deux durées pour un même profil ; effectifs n = séjours (somme == séjours du périmètre)",
    { va <- arrow::read_parquet(file.path(DIR_REFERENCES, "ref_v_admin_longs.parquet")); vc <- arrow::read_parquet(file.path(DIR_REFERENCES, "ref_v_admin_courts.parquet"))
@@ -136,13 +155,13 @@ ok("type_unite côté courts (§26) : ref_v_admin_courts photographié AVEC type
      att <- pdc |> dplyr::count(dplyr::across(dplyr::all_of(cles)), name = "n_att"); obs <- vc[!grepl("^E66", vc$diag2), ] |> dplyr::summarise(n_obs = sum(n), .by = dplyr::all_of(cles))
      j <- dplyr::full_join(att, obs, by = cles); multi <- vc |> dplyr::summarise(k = dplyr::n_distinct(type_unite), .by = dplyr::all_of(c("mode_hospit", "sexe", "cage", "ghm2", "diag2", "duree")))
      cat("   photographie courts :", nrow(vc), "combinaisons ;", sum(multi$k >= 2), "strates avec plusieurs types d'unité ; UHCD :", sum(vc$n[vc$type_unite == "UHCD"]), "séjours\n")
-     "type_unite" %in% names(vc) && !"type_unite" %in% names(va) && setequal(names(vc), c(PIVOTS_COURTS, COLS_ADMIN_COURTS, "n")) && all(!is.na(vc$type_unite)) && all(vc$duree %in% DUREE_COURTS) &&
+     "type_unite" %in% names(vc) && !"type_unite" %in% names(va) && setequal(names(vc), c(PIVOTS_COURTS, COLS_ADMIN_COURTS, COLS_REGLE_Z, "n")) && all(!is.na(vc$type_unite)) && all(vc$duree %in% DUREE_COURTS) &&
        nrow(j) == nrow(att) && !any(is.na(j$n_obs)) && all(j$n_att == j$n_obs) && any(multi$k >= 2) && "UHCD" %in% vc$type_unite && sum(vc$n) == sum(pd$duree %in% DUREE_COURTS) &&
        identical(unlist(mr$COLS_ADMIN_COURTS), COLS_ADMIN_COURTS) && !"type_unite" %in% PIVOTS_COURTS })
-ok("statut des références au méta du magasin 10_references (Q88, Q93 actées, §26.7) : un statut par référence ; ref_substitution_imprecis et ref_paires_chroniques exportables (7 internes / 2 exportables) ; photographies v_admin (non seuillées) internes ; toutes les autres internes par défaut",
+ok("statut des références au méta du magasin 10_references (Q88, Q93 actées, §26.7) : un statut par référence ; ref_substitution_imprecis et ref_paires_chroniques exportables (8 internes — dont ref_z_autonomes, §29 — / 2 exportables) ; photographies v_admin (non seuillées) internes ; toutes les autres internes par défaut",
    { mr <- yaml::read_yaml(FICHIER_REFERENCES_META()); st <- unlist(mr$statut)
      setequal(names(st), setdiff(NOMS_REFS, "ref_pivots_courts")) && st[["ref_substitution_imprecis"]] == "exportable" && st[["ref_paires_chroniques"]] == "exportable" && st[["ref_v_admin_courts"]] == "interne" && st[["ref_v_admin_longs"]] == "interne" &&
-       sum(st == "exportable") == 2 && sum(st == "interne") == 7 && all(st %in% c("exportable", "interne")) })
+       sum(st == "exportable") == 2 && sum(st == "interne") == 8 && st[["ref_z_autonomes"]] == "interne" && all(st %in% c("exportable", "interne")) })
 ok("ref_comp_diabete : effectifs bruts (pas de pénalisation côté extraction)", { r <- arrow::read_parquet(file.path(DIR_REFERENCES, "ref_comp_diabete.parquet")); all(r$nb == round(r$nb)) && all(c("cage","diabete","comp","nb") %in% names(r)) })
 cat1 <- lire_cat(DIR_CATALOGUE_M)
 ok("catalogue seuil : poids > SEUIL_PIVOT, pas de colonne n, graine <= K sans diabète/I10",
@@ -269,7 +288,7 @@ plan2 <- ETAPES_ENV$plan; tt2 <- temp_tables(conn); ap2 <- utils::read.csv(FICHI
 ok("garde du magasin catalogue : périmètre étendu sans FORCER_CATALOGUE -> stop nommant ANS_HISTORIQUE, le drapeau, la soupape et l'alignement", !is.null(err) && grepl("magasin partagé catalogue", err) && grepl("ANS_HISTORIQUE : magasin = 17,26 ; courant = 17,20,26", err) && grepl("FORCER_CATALOGUE", err) && grepl("CHEMINS_SURCHARGES", err) && grepl("aligner ANS_HISTORIQUE", err))
 ok("plan session 2 : 2 itérations (CHR/U 20, CH 20), 0 ref, année 20 seule, pas de prep_das_chronique",
    sum(plan2$iterations$a_faire) == 2 && all(plan2$iterations$an[plan2$iterations$a_faire] == 20) && !any(plan2$refs$a_faire) && identical(plan2$annees_a_preparer, 20L) && !plan2$prep_das_chronique)
-ok("seule prep_data_20 recréée (plus la table top-k unique de l'itération)", setequal(tt2, c("prep_data_20", "prep_topk_tmp")))
+ok("seule prep_data_20 recréée (plus la table top-k unique de l'itération, et les deux tables uniques de la règle mdp / diag2 : prep_brut_tmp, regle_z_tmp — §29)", setequal(tt2, c("prep_data_20", "prep_topk_tmp", "prep_brut_tmp", "regle_z_tmp")))
 surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)", "FORCER_CATALOGUE <- TRUE")
 log2 <- sortie(lancer("extraction.R"))
 ok("FORCER_CATALOGUE : magasin régénéré (message), méta du magasin au nouveau périmètre ; partiels et refs déjà là (rien à faire)", any(grepl("FORCER_CATALOGUE : magasin partagé régénéré", log2)) && identical(unlist(yaml::read_yaml(FICHIER_CATALOGUE_MONO_META())$ANS_HISTORIQUE), c(17L, 20L, 26L)) && ETAPES_ENV$plan$rien_a_faire)
@@ -308,7 +327,7 @@ surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)", "FORCER_REFS <- TRUE")
 invisible(sortie(lancer("extraction.R")))
 ok("FORCER_REFS : 9 refs recalculées, 0 itération, année AN_REF seule, prep_das_chronique",
    all(ETAPES_ENV$plan$refs$a_faire) && !any(ETAPES_ENV$plan$iterations$a_faire) && identical(ETAPES_ENV$plan$annees_a_preparer, 26L) && ETAPES_ENV$plan$prep_das_chronique)
-ok("tables temporaires : prep_data_26 et prep_das_chro_26 uniquement", setequal(temp_tables(conn), c("prep_data_26", "prep_das_chro_26")))
+ok("tables temporaires : prep_data_26 et prep_das_chro_26 uniquement (plus les deux tables uniques de la règle mdp / diag2 : prep_brut_tmp, regle_z_tmp — §29)", setequal(temp_tables(conn), c("prep_data_26", "prep_das_chro_26", "prep_brut_tmp", "regle_z_tmp")))
 ok("refs réécrites (mtime), tirable courts compris", all(file.info(vapply(NOMS_REFS, FICHIER_REF, character(1)))$mtime > mt_avant))
 fermer()
 
@@ -359,10 +378,10 @@ ok("sorties du tirage présentes aux emplacements par étapes : courts DE LA cam
      grepl("/diagnostic/40_campagnes/C1/selection$", DIR_SELECTION()) && grepl("/diagnostic/60_export_final/scenarios_C1.parquet$", f_longs) && grepl("/diagnostic/40_campagnes/C1/habille/courts/scenarios_courts.parquet$", f_courts) &&
      !file.exists(file.path(DIR_COURTS, "scenarios_courts.parquet")) && length(list.files(DIR_COURTS)) == 2)
 ok("chunks courts (40_campagnes/C1/chunks_courts) et longs (40_campagnes/C1/chunks) écrits", length(list.files(DIR_CHUNKS_COURTS(), pattern = "^courts_chunk_")) >= 1 && length(list.files(DIR_CHUNKS_LONGS(), pattern = "^longs_chunk_")) >= 1 && grepl("/40_campagnes/C1/chunks_courts$", DIR_CHUNKS_COURTS()))
-ok("courts de campagne : ordre sélection -> courts dans tirage.R ; budget = RATIO_COURTS × volume longs attendu (ratio 1 : == 120), source « ratio » en bannière ; scénarios gardés <= demandés ; méta du tirage courts",
+ok("courts de campagne : ordre sélection -> courts dans tirage.R ; budget = RATIO_COURTS × volume longs attendu (ratio 1 : == 130 — §29 : 13 DP × quota 10 depuis les fixtures Z, contre 8 DP × 15 = 120 avant), source « ratio » en bannière ; scénarios gardés <= demandés ; méta du tirage courts",
    { mc <- yaml::read_yaml(FICHIER_COURTS_CAMPAGNE_META()); i_sel <- grep("\\[etape_selection_longs\\] début", log_t); i_c <- grep("\\[etape_tirage_courts\\] début", log_t)
-     length(i_sel) == 1 && length(i_c) == 1 && i_sel < i_c && mc$budget == 120 && mc$source_budget == "ratio" && mc$scenarios_demandes == 120 && mc$scenarios_gardes <= 120 && mc$scenarios_gardes > 0 && mc$campagne == "C1" &&
-       any(grepl("budget courts = 120 \\(source : ratio", log_t)) && mc$n_pivots_tires <= mc$n_pivots_tirable && identical(unlist(mc$ANS_COURTS), 26L) })
+     length(i_sel) == 1 && length(i_c) == 1 && i_sel < i_c && mc$budget == 130 && mc$source_budget == "ratio" && mc$scenarios_demandes == 130 && mc$scenarios_gardes <= 130 && mc$scenarios_gardes > 0 && mc$campagne == "C1" &&
+       any(grepl("budget courts = 130 \\(source : ratio", log_t)) && mc$n_pivots_tires <= mc$n_pivots_tirable && identical(unlist(mc$ANS_COURTS), 26L) })
 ok("nommage : aucun nom daté ni _v8_ dans l'arborescence produite (la date vit dans les métas)", !any(grepl("_v8_|[0-9]{8}", list.files(PATH_RESULTS, recursive = TRUE))) && !is.null(yaml::read_yaml(FICHIER_LIVRABLE_META())$date) && !is.null(yaml::read_yaml(FICHIER_COURTS_META())$date))
 sc_courts <- arrow::read_parquet(f_courts); sc_longs <- lire_longs()
 ok("identité parquet relu / objet mémoire (volumétrie du rapport) ; livrable = courts embarqués + longs", nrow(sc_courts) == ETAPES_ENV$rapport$courts$n && nrow(sc_longs) == ETAPES_ENV$rapport$longs$n && nrow(sc_courts) > 0 && nrow(sc_longs) > 0 &&
@@ -387,14 +406,20 @@ ok("longs : graine conservée (hors doublon de catégorie interne), HTA et diab�
    all(mapply(function(g, d){ g <- setdiff(g, "NA"); all(g %in% d) || (any(duplicated(substr(g, 1, 3))) && g[1] %in% d) }, split_das(sc_longs$graine), split_das(sc_longs$diagnostic_associes))) &&   # §27 : la graine vide (« NA ») n'est plus recopiée dans les DAS
      all(mapply(function(h, d) h == "N" || "I10" %in% d || any(d %in% hta_autres), sc_longs$hta, split_das(sc_longs$diagnostic_associes))) &&
      all(mapply(function(f, d) f == "N" || any(substr(d,1,3) %in% c("E10","E11")), sc_longs$diabete_scenario, split_das(sc_longs$diagnostic_associes))))
-ok("doctrine kit §5 : plus aucun token « NA » dans diagnostic_associes (les deux branches) alors que des profils à graine vide (graine == « NA », inchangée) sont tirés ; chaque token épouse le motif des codes",
-   any(sc_longs$graine == "NA") && !any(unlist(split_das(sc_longs$diagnostic_associes)) %in% c("NA", "")) && !any(unlist(split_das(sc_courts$diagnostic_associes)) %in% c("NA", "")) &&
+# §29 : avec les fixtures Z la session « diagnostic » compte 13 DP à quota 10 (contre 8 à quota 15) et ne tire plus de profil à graine
+# vide (17 profils sur 1 052 au catalogue) : la précondition « des profils à graine vide sont tirés » est exercée au BRAS TÉMOIN
+# (plus bas, même sélection qu'avant le chantier), où elle reste vraie.
+ok("doctrine kit §5 : plus aucun token « NA » dans diagnostic_associes (les deux branches) ; chaque token épouse le motif des codes (profils à graine vide réellement tirés : bras témoin §29)",
+   !any(unlist(split_das(sc_longs$diagnostic_associes)) %in% c("NA", "")) && !any(unlist(split_das(sc_courts$diagnostic_associes)) %in% c("NA", "")) &&
      all(grepl(MOTIF_CODE_DAS, unlist(split_das(c(sc_longs$diagnostic_associes, sc_courts$diagnostic_associes))))) && !grepl(MOTIF_CODE_DAS, "NA") && grepl(MOTIF_CODE_DAS, "B24+0"))
 rev <- readr::read_csv2(FICHIER_REVUE(), show_col_types = FALSE)
 ok("courts : id_profil (k + 15 hex, recette id_courts_v1), id_scenario = id_profil-variante unique, hash_das ; recalculables ; variantes numérotées par pivot ; DPEC/TPEC/population/campagne/repli_admin portés",
    all(c("id_profil", "id_scenario", "hash_das") %in% names(sc_courts)) && all(grepl("^k[0-9a-f]{15}$", sc_courts$id_profil)) && identical(sc_courts$id_profil, id_profil_courts_de(sc_courts)) &&
      identical(sc_courts$id_scenario, id_scenario_de(sc_courts$id_profil, sc_courts$variante)) && !anyDuplicated(dplyr::distinct(sc_courts, id_scenario, mode_entree, mode_sortie, mdp)) &&
-     identical(sc_courts$hash_das, hash_das_de(sc_courts$diagnostic_associes)) && !any(sc_courts$id_profil %in% sc_longs$id_profil) &&
+     { # §29 : hash_das = empreinte du jeu de DAS TIRÉ — étendue au code Z posé pour les Z autonomes (diag2 vide : hash du Z + DAS), et calculée AVANT l'ajout d'un DAS obligatoire à l'habillage (Z350 : « hash au tiré »)
+       zc <- is.na(sc_courts$diag2); ob <- !is.na(sc_courts$das_obligatoire); sans_obl <- mapply(function(d, o) paste(setdiff(d, o), collapse = " "), split_das(sc_courts$diagnostic_associes), split_das(sc_courts$das_obligatoire))
+       identical(sc_courts$hash_das[!zc & !ob], hash_das_de(sc_courts$diagnostic_associes[!zc & !ob])) && any(zc) && identical(sc_courts$hash_das[zc], hash_das_de(sc_courts$diagnostic_associes[zc], sc_courts$mdp[zc])) && !any(sc_courts$hash_das[zc] == hash_das_de(sc_courts$diagnostic_associes[zc])) &&
+         any(ob) && identical(sc_courts$hash_das[ob], hash_das_de(sans_obl[ob])) && !any(sc_courts$hash_das[ob] == hash_das_de(sc_courts$diagnostic_associes[ob])) } && !any(sc_courts$id_profil %in% sc_longs$id_profil) &&
      all(c("DPEC", "TPEC", "population", "campagne", "lettre", "repli_admin", "nb_variantes_demandees") %in% names(sc_courts)) && all(sc_courts$campagne == "C1") && all(sc_courts$repli_admin == 0) && !any(is.na(sc_courts$mode_entree)) &&
      !anyDuplicated(dplyr::distinct(sc_courts, id_profil, hash_das)) && all(sc_courts$variante >= 1))
 ok("echantillon_revue.csv : <= 50 lignes, deux branches, libellés et [G] chez les longs",
@@ -438,32 +463,53 @@ writeLines(c('source(file.path(PATH_PROJET, "config.R"))',
              'NB_VARIANTES_ADMIN_LONGS <- NA   # comportement v7.2 des instantanés figés (toutes les variantes admin) ; défaut courant = 1L (Q74)',
              'NB_VARIANTES_ADMIN_COURTS <- 2   # comportement v7.1.2 des instantanés figés (2 tenues par scénario court) ; défaut courant = 1L (Q76)'), file.path(proj_anc, "config_v8.R"))
 writeLines('source(file.path(PATH_PROJET, "helpers.R"))', file.path(proj_anc, "helpers_v8.R"))
+# §29 — BRAS TÉMOIN « base sans fixtures Z ». Les instantanés figés portent l'ANCIENNE règle mdp / diag2 (trois copies en ligne) :
+# sur les séjours FIXTURES_Z (Z autonomes, requalifiés, écartés, doubles Z) l'ancien et le nouveau flux divergent PAR DÉCISION
+# (journal §29). L'identité bit à bit avec les anciens scripts se prouve donc là où la règle ne mord pas : sur une copie de la
+# base privée des séjours FIXTURES_Z (= la base fictive d'AVANT le chantier, table pour table), où le seul DP en Z est le cas
+# conforme Z511 + C189. Ancien flux ET nouveau flux (projet dédié) y sont rejoués, mêmes seeds, même surcharge.
+cat_plein <- as.data.frame(arrow::read_parquet(MONO_CATALOGUE())); piv_plein <- as.data.frame(arrow::read_parquet(FICHIER_PIVOTS_COURTS()))   # projet principal, base complète
+db_temoin <- file.path(tempdir(), "mock_v8_temoin.sqlite"); unlink(db_temoin); invisible(file.copy(db_file, db_temoin))
+n_retires_temoin <- local({ cb <- DBI::dbConnect(RSQLite::SQLite(), db_temoin); on.exit(DBI::dbDisconnect(cb))
+  sum(vapply(DBI::dbListTables(cb), function(t) if("ident" %in% DBI::dbListFields(cb, t)) DBI::dbExecute(cb, sprintf("DELETE FROM %s WHERE ident IN (%s)", DBI::dbQuoteIdentifier(cb, t), paste(unlist(IDENT_Z), collapse = ", "))) else 0L, numeric(1))) })
+options(pmsi_mock_db = db_temoin)
 Sys.setenv(SCENARIOS_PMSI_PATH = proj_anc); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)")
 invisible(sortie(lancer("extraction_associations_codes_v8.R"))); fermer()
 options(pmsi_mock_interdit = TRUE)
 invisible(sortie(lancer("tirage_scenarios_v8.R")))
 EXPORTS_ANC <- EXPORTS_DIR
-Sys.setenv(SCENARIOS_PMSI_PATH = proj); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)"); source(file.path(proj, "config.R"))
+proj_tem <- creer_projet("projet_v8_temoin"); options(pmsi_mock_interdit = FALSE)
+Sys.setenv(SCENARIOS_PMSI_PATH = proj_tem); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)")
+log_tem <- sortie(lancer("extraction.R")); fermer(); options(pmsi_mock_interdit = TRUE)
+invisible(sortie(lancer("tirage.R")))
+ok("bras témoin (§29) — doctrine kit §5 : des profils à graine vide (graine == « NA », inchangée) sont tirés et aucun token « NA » n'entre dans diagnostic_associes ; le volume de la sélection est celui d'AVANT le chantier (8 DP × quota 15 = 120)",
+   { lt <- lire_longs(); mtt <- yaml::read_yaml(FICHIER_SELECTION_META()); any(lt$graine == "NA") && !any(unlist(split_das(lt$diagnostic_associes)) %in% c("NA", "")) && mtt$volume_attendu == 120 && mtt$quota_par_dp == 15 })
+ok("bras témoin (§29) : base privée des seuls séjours FIXTURES_Z (lignes retirées > 0 dans chaque table à ident) ; la règle n'y écarte, ne requalifie et ne rend autonome AUCUN séjour (tout conforme) ; hors de la strate des fixtures (ghm2 23M201), le catalogue et le tirable courts de la base complète sont EXACTEMENT ceux du témoin (les fixtures ne touchent que leur strate)",
+   n_retires_temoin > 0 && grepl("/projet_v8_temoin/", MONO_CATALOGUE()) && any(grepl("Z autonomes = 0 ; requalifiés = 0 ; ÉCARTÉS = 0", log_tem)) && !any(grepl("ÉCARTÉS = [1-9]", log_tem)) &&
+     { ct <- as.data.frame(arrow::read_parquet(MONO_CATALOGUE())); pt <- as.data.frame(arrow::read_parquet(FICHIER_PIVOTS_COURTS()))
+       !any(ct$ghm2 == "23M201") && !anyNA(ct$diag2) && any(cat_plein$ghm2 == "23M201") && anyNA(cat_plein$diag2) && meme_contenu(cat_plein[cat_plein$ghm2 != "23M201", ], ct) && meme_contenu(piv_plein[piv_plein$ghm2 != "23M201", ], pt) })
 meme_parquet <- function(a, b) identical(as.data.frame(arrow::read_parquet(a)), as.data.frame(arrow::read_parquet(b)))
 # Chantier « courts en campagnes + habillage robuste » : l'identité avec les anciens scripts se limite DÉSORMAIS, par décision,
 # à l'extraction (catalogue, refs hors v_admin_longs), au tirable courts, à la sélection et au tirage des DAS longs (chunks) ;
 # l'habillage (nbda retiré, repli) et les courts (par campagne, budget, registre) divergent des instantanés figés.
-ok("(a) catalogue, 7 refs et le tirable courts identiques aux anciens scripts (anciens noms -> ref_* ; pivots déplacés dans 30_courts) ; photographies admin == anciennes (distinct) SANS nbda, restreintes aux durées de leur branche, + effectifs n",
+ok("(a) [bras témoin §29] catalogue, 7 refs et le tirable courts identiques aux anciens scripts (anciens noms -> ref_* ; pivots déplacés dans 30_courts) ; photographies admin == anciennes (distinct) SANS nbda, restreintes aux durées de leur branche, + effectifs n",
    meme_parquet(file.path(EXPORTS_ANC, "catalogue_longs_seuil.parquet"), MONO_CATALOGUE()) &&
      all(vapply(setdiff(names(ANCIENS_NOMS_REFS), c("v_admin_longs", "v_admin_courts")), function(o) meme_parquet(file.path(EXPORTS_ANC, o %+% ".parquet"), FICHIER_REF(ANCIENS_NOMS_REFS[[o]])), logical(1))) &&
      { va <- as.data.frame(arrow::read_parquet(file.path(EXPORTS_ANC, "v_admin_longs.parquet"))); vn <- as.data.frame(arrow::read_parquet(FICHIER_REF("ref_v_admin_longs"))); va2 <- unique(va[va$duree %in% DUREE_LONGS, setdiff(names(va), "nbda"), drop = FALSE])
-       "nbda" %in% names(va) && !"nbda" %in% names(vn) && any(!va$duree %in% DUREE_LONGS) && nrow(vn) < nrow(va) && "n" %in% names(vn) && meme_contenu(va2, vn[, names(va2), drop = FALSE]) } &&
+       "nbda" %in% names(va) && !"nbda" %in% names(vn) && any(!va$duree %in% DUREE_LONGS) && nrow(vn) < nrow(va) && "n" %in% names(vn) && meme_contenu(va2, unique(vn[, names(va2), drop = FALSE])) } &&   # §29 : la photographie porte requalif / das_obligatoire en plus (combinaisons éclatées) : identité modulo ces colonnes, comme type_unite côté courts
      { vc <- as.data.frame(arrow::read_parquet(file.path(EXPORTS_ANC, "v_admin_courts.parquet"))); vcn <- as.data.frame(arrow::read_parquet(FICHIER_REF("ref_v_admin_courts"))); vc2 <- unique(vc[vc$duree %in% DUREE_COURTS, , drop = FALSE])
        # §26 : la photographie courts porte type_unite en plus (combinaisons éclatées par type d'unité) : identité modulo cette colonne (distinct des anciennes colonnes)
        any(!vc$duree %in% DUREE_COURTS) && "n" %in% names(vcn) && "type_unite" %in% names(vcn) && !"type_unite" %in% names(vc) && meme_contenu(vc2, unique(vcn[, names(vc2), drop = FALSE])) })
 COLS_ID_COURTS <- c("id_profil", "id_scenario", "hash_das")
 f_courts_anc <- file.path(EXPORTS_ANC, "scenarios_courts_v8_" %+% format(Sys.Date(), "%Y%m%d") %+% ".parquet"); f_longs_anc <- file.path(EXPORTS_ANC, "scenarios_longs_tirage_v8_" %+% format(Sys.Date(), "%Y%m%d") %+% ".parquet")
 lire_chunks_longs <- function(d) purrr::map(sort(list.files(d, pattern = "^longs_chunk_[0-9]{4}\\.parquet$", full.names = TRUE)), function(f) as.data.frame(arrow::read_parquet(f))) |> purrr::list_rbind()
-ok("(a) sélection et tirage des DAS longs identiques bit à bit aux anciens scripts (chunks) : doctrine de tirage inchangée ; scénarios longs (pivots, graine, variante, DAS) identiques hors habillage",
+ok("(a) [bras témoin §29] sélection et tirage des DAS longs identiques bit à bit aux anciens scripts (chunks) : doctrine de tirage inchangée ; scénarios longs (pivots, graine, variante, DAS) identiques hors habillage",
    meme_parquet(file.path(EXPORTS_ANC, "selection_longs.parquet"), file.path(DIR_SELECTION(), "selection_longs.parquet")) &&
      identical(lire_chunks_longs(file.path(EXPORTS_ANC, "chunks")), lire_chunks_longs(DIR_CHUNKS_LONGS())) && nrow(lire_chunks_longs(DIR_CHUNKS_LONGS())) > 0 &&
      { cols <- c(PIVOTS_LONGS, "graine", "variante", "diagnostic_associes"); a <- unique(as.data.frame(arrow::read_parquet(f_longs_anc))[, cols]); n <- unique(as.data.frame(lire_longs()[, cols]))
        for(cc in cols) n[[cc]] <- coercer(n[[cc]], class(a[[cc]])[1]); meme_contenu(a, n) })
+# fin du bras témoin : retour à la base complète et au projet principal
+options(pmsi_mock_db = db_file); Sys.setenv(SCENARIOS_PMSI_PATH = proj); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)"); source(file.path(proj, "config.R"))
 ok("(a) DIVERGENCES PAR DÉCISION : anciens longs habillés sur 7 clés dont nbda (lignes différentes) ; anciens courts = corpus FIXE (3 variantes × 2 admin par pivot, sans identifiant) vs courts DE campagne (budget, ids, registre)",
    { la <- as.data.frame(arrow::read_parquet(f_longs_anc)); ca <- as.data.frame(arrow::read_parquet(f_courts_anc)); cn <- as.data.frame(arrow::read_parquet(f_courts))
      !identical(nrow(la), nrow(lire_longs())) || !"repli_admin" %in% names(la) } &&
@@ -520,7 +566,7 @@ ok("(c) etape_catalogue(ans, etbs) forcé : catalogue restreint au périmètre p
      comparer(lire_cat(DIR_CATALOGUE_M), ancien_flux(file.path(DIR_PARTIELS, nom_partiel("CHR/U", c(17L, 26L))), TRUE)))
 invisible(sortie(etape_catalogue()))   # retour au périmètre de la config (forcé) : le magasin partagé sert les tests suivants
 assign("FORCER_CATALOGUE", FALSE, envir = globalenv())
-ok("(c) magasin ramené au périmètre de la config : chargeable sans garde", verifier_magasin("catalogue", yaml::read_yaml(FICHIER_CATALOGUE_MONO_META()), valeurs_effectives_config())$ok)
+ok("(c) magasin ramené au périmètre de la config : chargeable sans garde (config d'extraction : avec la signature de la doctrine des Z en DP, clé du magasin — §29)", verifier_magasin("catalogue", yaml::read_yaml(FICHIER_CATALOGUE_MONO_META()), config_extraction())$ok && !verifier_magasin("catalogue", yaml::read_yaml(FICHIER_CATALOGUE_MONO_META()), valeurs_effectives_config())$ok)
 Sys.unsetenv("SCENARIOS_PMSI_ETAPES_SEULEMENT")
 Sys.setenv(SCENARIOS_PMSI_PATH = proj); surcharger("ANS_HISTORIQUE <- c(17L, 20L, 26L)"); source(file.path(proj, "config.R"))
 invisible(sortie(lancer("tirage.R")))   # rétablit l'état de session du projet principal (chunks présents : reprise)
@@ -566,7 +612,8 @@ side <- yaml::read_yaml(FICHIER_CATALOGUE_META())
 parts <- lire_catalogue(DIR_CATALOGUE())
 ok("repartitionnement : parts recomposées == monofichier d'origine + colonnes lettre/DPEC/TPEC ; monofichier renommé .ancien",
    nrow(parts) == nrow(mono_avant) && identical(as.data.frame(dplyr::arrange(parts[, names(mono_avant)], dplyr::across(dplyr::everything()))), as.data.frame(dplyr::arrange(mono_avant, dplyr::across(dplyr::everything())))) &&
-     all(c("lettre", "DPEC", "TPEC") %in% names(parts)) && all(parts$lettre == substr(parts$diag2, 1, 1)) && !file.exists(MONO_CATALOGUE()) && file.exists(MONO_CATALOGUE() %+% ".ancien"))
+     all(c("lettre", "DPEC", "TPEC") %in% names(parts)) && all(parts$lettre == lettre_de(parts$diag2)) && all(parts$lettre[!is.na(parts$diag2)] == substr(parts$diag2[!is.na(parts$diag2)], 1, 1)) && any(is.na(parts$diag2)) && all(parts$lettre[is.na(parts$diag2)] == LETTRE_SANS_DIAG) &&   # §29 : profils sans diag2 (Z autonomes) dans la part « 0 »
+      !file.exists(MONO_CATALOGUE()) && file.exists(MONO_CATALOGUE() %+% ".ancien"))
 ok("repartitionnement : id_profil posé (recette id_v1), unique, recalculable ; sidecar version_recette_id",
    "id_profil" %in% names(parts) && !anyDuplicated(parts$id_profil) && identical(parts$id_profil, id_profil_de(parts)) && side$version_recette_id == RECETTE_ID)
 ok("repartitionnement : sidecar (nb lignes par part == méta, sum poids, effectifs DPEC, version typologie)",
@@ -586,7 +633,7 @@ ok("quota_dp_fixe : sélection par population, budget au prorata des DP, volume 
      sum(vapply(sel_pops, function(d) if(is.null(d)) 0L else sum(d$n_var), integer(1))) == mt_f$volume_attendu && mt_f$volume_attendu > 0)
 ok("quota_dp_fixe : k = 1 -> une ligne par (DP × groupe) et X_dp variantes ; sans remise ; DPEC/TPEC/id_selection présents",
    all(vapply(sel_pops, function(d){ if(is.null(d)) return(TRUE); st <- utils::read.csv(file.path(DIR_SELECTION(d$population[1]), "selection_longs_stats_dp.csv"))
-     all(st$k_eff <= 1) && all(st$variantes == st$X_dp) && !any(duplicated(d[, c(PIVOTS_LONGS, "diagnostic_associes")])) && all(c("DPEC", "TPEC", "id_selection", "n_var") %in% names(d)) }, logical(1))))
+     all(st$k_eff <= 1) && all(st$variantes == st$X_dp) && !any(duplicated(d[, c(PIVOTS_LONGS, "diagnostic_associes", "mdp_pose")])) && all(c("DPEC", "TPEC", "id_selection", "n_var") %in% names(d)) }, logical(1))))
 ok("quota_dp_fixe : X cohérent avec nb_dp et budget de la population", all(vapply(mt_f$par_population, function(m) m$X == ceiling(m$budget_population / max(m$nb_dp, 1)), logical(1))))
 sel_c1 <- purrr::list_rbind(purrr::compact(sel_pops))
 ok("plafond de CLASSE (Accouchement normal mère, plafond 3) : 1 représentant par DP prime, dépassement consigné, une ligne × 1 variante par DP de la classe",
@@ -602,7 +649,8 @@ ok("C1 sans registre : origine vierge partout, campagne tracée, id_profil dans 
 mcc1 <- yaml::read_yaml(FICHIER_COURTS_CAMPAGNE_META()); sc_c1 <- arrow::read_parquet(FICHIER_COURTS_CAMPAGNE())
 ok("courts C1 (production, sans registre) : budget = ratio × volume longs attendu de la sélection (== 200 attendu), tous pivots vierges, demandés == budget, chunks sous 40_campagnes/C1/chunks_courts, plage puis run complet identiques",
    mcc1$budget == round(RATIO_COURTS * mt_f$volume_attendu) && mcc1$source_budget == "ratio" && mcc1$n_pivots_recycles == 0 && mcc1$scenarios_demandes == mcc1$budget && mcc1$scenarios_gardes <= mcc1$budget &&
-     sum(sc_c1$nb_variantes_demandees[!duplicated(sc_c1$id_profil)]) == mcc1$budget && grepl("/production/40_campagnes/C1/chunks_courts$", DIR_CHUNKS_COURTS()) && any(grepl("vierges = [0-9]+, recyclés = 0", log_cc1)) &&
+     sum(sc_c1$nb_variantes_demandees[!duplicated(paste(sc_c1$id_profil, ifelse(is.na(sc_c1$diag2), sc_c1$mdp, "")))]) == mcc1$budget &&   # §29 : un pivot sans diag2 éclaté en plusieurs Z partage son id_profil — une demande par (pivot, Z posé)
+     grepl("/production/40_campagnes/C1/chunks_courts$", DIR_CHUNKS_COURTS()) && any(grepl("vierges = [0-9]+, recyclés = 0", log_cc1)) &&
      { ch <- sort(list.files(DIR_CHUNKS_COURTS(), pattern = "^courts_chunk_.*\\.parquet$", full.names = TRUE)); unlink(ch); unlink(FICHIER_COURTS_CAMPAGNE())
        invisible(sortie(etape_tirage_courts(chunk_range = c(1, 1)))); invisible(sortie(etape_tirage_courts())); identical(as.data.frame(arrow::read_parquet(FICHIER_COURTS_CAMPAGNE())), as.data.frame(sc_c1)) })
 ok("courts C1 : budget ABSOLU imposé à l'appel (budget = 37) -> 37 demandés, source « absolu » ; retour au ratio identique bit à bit",
@@ -621,7 +669,7 @@ tir_A <- lapply(ch_pops, lu)
 unlink(unlist(ch_pops)); invisible(sortie(etape_tirage_das_longs()))
 ok("tirage fixe : run complet après suppression des chunks == run par plages, bit à bit", identical(tir_A, lapply(ch_pops, lu)))
 tir_all <- purrr::list_rbind(tir_A)
-ok("unicité souple : variantes dédoublonnées, colonne nb_variantes_demandees, aucun ^E669", !any(duplicated(tir_all[, c(PIVOTS_LONGS, "graine", "diagnostic_associes")])) && all(tir_all$nb_variantes_demandees >= 1) && sans_e669(tir_all, c("diag2", "graine", "diagnostic_associes")))
+ok("unicité souple : variantes dédoublonnées, colonne nb_variantes_demandees, aucun ^E669", !any(duplicated(tir_all[, c(PIVOTS_LONGS, "graine", "diagnostic_associes", intersect("mdp_pose", names(tir_all)))])) && all(tir_all$nb_variantes_demandees >= 1) && sans_e669(tir_all, c("diag2", "graine", "diagnostic_associes")))
 ok("une ligne et ses variantes dans le même chunk (aucune clé pivots × graine dans deux fichiers)",
    { cles_par_fichier <- lapply(unlist(ch_pops), function(f){ d <- arrow::read_parquet(f); unique(do.call(paste, c(lapply(c(PIVOTS_LONGS, "graine"), function(cc) as.character(d[[cc]])), sep = "\r"))) })
      toutes <- unlist(cles_par_fichier); length(cles_par_fichier) >= 2 && !any(duplicated(toutes)) && length(toutes) > 0 })
@@ -657,6 +705,32 @@ ok("habillage robuste : zéro NA (durée, modes) sur les longs ET les courts du 
      NB_VARIANTES_ADMIN_COURTS == 1L && sum(liv1$branche == "court") == dplyr::n_distinct(liv1$id_scenario[liv1$branche == "court"]) && !anyDuplicated(liv1$id_scenario) && ml1$id_scenario_dupliques == 0 && any(grepl("id_scenario dupliqués dans le livrable \\(toutes branches\\) = 0$", rap_f)) &&
      ml1$habillage_courts$NB_VARIANTES_ADMIN_COURTS == 1L && ml1$habillage_courts$lignes_attendues == ml1$n_court && sum(grepl("tenues admin N = 1 : .* lignes_hors_multiplication = 0$", rap_f)) == 3 &&
      any(grepl("== 5b\\. Habillage admin", rap_f)) && all(grepl("na_habillage = 0", grep("na_habillage", rap_f, value = TRUE))) && sum(grepl("na_habillage", rap_f)) == 3 && ml1$habillage_longs$na_habillage == 0 && any(grepl("TOTAL anomalies = 0", rap_f)))
+# ---- §29 — arbitrages du 2026-12-24 exercés DE BOUT EN BOUT sur la campagne C1 (production, base complète avec FIXTURES_Z) ----
+vl_z <- as.data.frame(arrow::read_parquet(FICHIER_REF("ref_v_admin_longs"))); vc_z <- as.data.frame(arrow::read_parquet(FICHIER_REF("ref_v_admin_courts"))); ref_za <- as.data.frame(arrow::read_parquet(FICHIER_REF("ref_z_autonomes")))
+tup_z <- function(d) sort(unique(paste(d$mdp, d$diag2, d$requalif, d$das_obligatoire, sep = "|")), method = "radix")
+ok("v_admin applique la MÊME règle (test dédié, §29) : dans la strate des fixtures, les tenues photographiées (mdp, diag2, requalif, das_obligatoire) sont exactement celles de prep_data, branche par branche (durées) ; Z autonomes (mdp = le Z, diag2 vide), requalifiés (mdp = DP, requalif), Z35 (das_obligatoire), doubles Z ; AUCUNE tenue d'un séjour écarté (ni Z712, Z450, Z370, ni Z350 / Z090 en mdp, ni Z511 hors C189) ; aucun mdp vide ; hors fixtures, requalif et das_obligatoire vides",
+   { pz <- pd[pd$ghm2 == "23M201", ]; mdps <- c(vl_z$mdp, vc_z$mdp); d2 <- c(vl_z$diag2, vc_z$diag2)
+     identical(tup_z(vl_z[vl_z$ghm2 == "23M201", ]), tup_z(pz[pz$duree %in% DUREE_LONGS, ])) && identical(tup_z(vc_z[vc_z$ghm2 == "23M201", ]), tup_z(pz[pz$duree %in% DUREE_COURTS, ])) &&
+       all(c("Z431|NA|NA|NA", "Z038|NA|NA|NA", "DP|K359|Z038|NA", "DP|O244|Z350|Z350", "Z940|N185|NA|NA", "Z421|Z853|NA|NA", "Z940|NA|Z090|NA") %in% tup_z(vl_z)) &&
+       !any(mdps %in% c("Z712", "Z450", "Z370", "Z350", "Z090")) && all(d2[mdps == "Z511"] %in% "C189") && !anyNA(mdps) && all(nzchar(mdps)) &&
+       all(is.na(vl_z$requalif[vl_z$ghm2 != "23M201"])) && all(is.na(vc_z$das_obligatoire[vc_z$ghm2 != "23M201"])) && all(COLS_REGLE_Z %in% names(vl_z)) && all(COLS_REGLE_Z %in% names(vc_z)) })
+ok("Q1 de bout en bout (C1) : ref_z_autonomes = strate × code Z × effectif réel des séjours sans diag2, les deux branches (Z038, Z431, Z940 : 4 séjours chacun par branche) ; à la SÉLECTION le profil sans diag2 est éclaté en un groupe de quota PAR CODE Z (même id_profil — recette id_v1 inchangée —, même quota X que tout DP, plages de variantes disjointes), mdp_pose vide pour tout profil à diag2 ; au LIVRABLE (deux branches) : diag2 vide <=> mdp = le Z posé (jamais « DP »), lettre « 0 » (courts : la branche longs du livrable ne porte pas de lettre), hash_das = hash(code Z + DAS triés) différent du hash des seuls DAS ; la tenue tirée est celle du Z posé",
+   { sz <- sel_c1[is.na(sel_c1$diag2), ]; lz <- liv1[is.na(liv1$diag2), ]; Z3 <- c("Z038", "Z431", "Z940")
+     identical(sort(unique(ref_za$mdp)), Z3) && setequal(ref_za$branche, c("long", "court")) && all(ref_za$n == 4) && nrow(ref_za) == 6 &&
+       nrow(sz) == 3 && setequal(sz$mdp_pose, Z3) && dplyr::n_distinct(sz$id_profil) == 1 && length(unique(sz$n_var)) == 1 && all(sz$n_var == max(sel_c1$n_var[sel_c1$population == sz$population[1]])) && all(is.na(sel_c1$mdp_pose[!is.na(sel_c1$diag2)])) &&
+       !any(duplicated(unlist(Map(function(d, n) d + seq_len(n) - 1L, sz$variante_debut, sz$n_var)))) &&
+       setequal(lz$mdp[lz$branche == "long"], Z3) && setequal(lz$mdp[lz$branche == "court"], Z3) && all(lz$lettre[lz$branche == "court"] == LETTRE_SANS_DIAG) && !any(liv1$mdp == MDP_SANS_CODE & is.na(liv1$diag2)) &&
+       all(lz$hash_das == hash_das_de(lz$diagnostic_associes, lz$mdp)) && all(lz$hash_das != hash_das_de(lz$diagnostic_associes)) && !any(duplicated(lz[, c("id_profil", "hash_das")])) && !anyDuplicated(liv1$id_scenario) &&
+       "id_scenario" %in% names(tir_all) && { t <- tir_all[!is.na(tir_all$mdp_pose), ]; nrow(t) > 0 && all(liv1$mdp[match(t$id_scenario, liv1$id_scenario)] == t$mdp_pose) } })
+ok("Q2 de bout en bout (C1) : requalif et das_obligatoire arrivent AVEC la tenue — O244 (obstétrique requalifiée) : mdp = DP, requalif = Z350, Z350 présent dans diagnostic_associes, nb_das = nombre de DAS livrés, hash_das = hash des DAS TIRÉS (sans le Z350, donc différent du hash des DAS livrés) ; K359 : requalif = Z038 sans DAS obligatoire ; Z940 autonome issu du double Z S2 : requalif = Z090 ; hors fixtures : colonnes vides ; ASSERTION DU LIVRABLE : tout das_obligatoire figure dans diagnostic_associes (contrôle au rapport, compté au TOTAL anomalies = 0) ; méta : notes des deux colonnes (requalif JAMAIS dans un prompt), contrat diag2 nullable",
+   { ob <- !is.na(liv1$das_obligatoire); das_ob <- split_das(liv1$diagnostic_associes[ob]); sans <- vapply(das_ob, function(d) paste(setdiff(d, "Z350"), collapse = " "), character(1))
+     any(ob & liv1$branche == "long") && any(ob & liv1$branche == "court") && all(liv1$das_obligatoire[ob] == "Z350") && all(liv1$requalif[ob] == "Z350") && all(liv1$diag2[ob] == "O244") && all(liv1$mdp[ob] == MDP_SANS_CODE) &&
+       all(vapply(das_ob, function(d) "Z350" %in% d, logical(1))) && all(liv1$nb_das[ob] == lengths(das_ob)) && all(liv1$hash_das[ob] == hash_das_de(sans)) && all(liv1$hash_das[ob] != hash_das_de(liv1$diagnostic_associes[ob])) &&
+       controle_das_obligatoire(liv1)$manquants == 0 && controle_das_obligatoire(liv1)$lignes == sum(ob) && all(liv1$diag2[liv1$diag2 %in% "O244"] == "O244") && all(ob[liv1$diag2 %in% "O244" & liv1$repli_admin == 0]) &&
+       any(liv1$diag2 %in% "K359") && all(liv1$requalif[liv1$diag2 %in% "K359" & liv1$repli_admin == 0] == "Z038") && all(is.na(liv1$das_obligatoire[liv1$diag2 %in% "K359"])) &&
+       all(liv1$requalif[is.na(liv1$diag2) & liv1$mdp == "Z940"] == "Z090") && all(is.na(liv1$requalif[is.na(liv1$diag2) & liv1$mdp != "Z940"])) && all(is.na(liv1$requalif[liv1$ghm2 != "23M201"])) && all(is.na(liv1$das_obligatoire[liv1$ghm2 != "23M201"])) &&
+       sum(grepl("das_obligatoire manquants = 0", rap_f)) >= 2 && !any(grepl("das_obligatoire manquants = [1-9]", rap_f)) && any(grepl("TOTAL anomalies = 0", rap_f)) &&
+       identical(names(ml1$notes_colonnes), COLS_REGLE_Z) && grepl("JAMAIS dans un prompt", ml1$notes_colonnes$requalif) && grepl("générique", ml1$notes_colonnes$das_obligatoire) && isTRUE(ml1$contrat_diag2$nullable) && grepl("NULLABLE", ml1$notes_familles$diagnostics) })
 ok("type_unite côté courts (livrable C1, §26) : courts peuplés (valeurs de la photographie, zéro NA, tirés AVEC la tenue : (pivots, modes, mdp, type_unite) observés ensemble dans la photographie au niveau fin) ; longs = pivot du profil ; méta : provenance par branche (notes_familles$contexte_sejour), colonnes_na_par_branche sans type_unite côté courts ; revue : colonne remplie sur les deux branches ; rapport na_habillage = 0 avec la colonne",
    { vc <- arrow::read_parquet(FICHIER_REF("ref_v_admin_courts")); lc <- liv1[liv1$branche == "court", ]; ll <- liv1[liv1$branche == "long", ]
      cle_v <- do.call(paste, c(lapply(vc[, c(PIVOTS_COURTS, COLS_ADMIN_COURTS)], as.character), sep = "|")); cle_l <- do.call(paste, c(lapply(lc[, c(PIVOTS_COURTS, COLS_ADMIN_COURTS)], as.character), sep = "|"))
@@ -737,7 +811,10 @@ ok("C2 : anti-jointure effective (lignes vierges hors registre C1), recyclage se
      { grp <- function(d) ifelse(d$DPEC %in% names(PLAFONDS_DPEC), d$DPEC, ".reste"); parts$pop <- population_de(parts$cage, POPULATIONS); parts$grp <- grp(parts); recycles_c2$grp <- grp(recycles_c2)
        all(vapply(seq_len(nrow(recycles_c2)), function(i){ lig <- parts[parts$diag2 == recycles_c2$diag2[i] & parts$pop == recycles_c2$population[i] & parts$grp == recycles_c2$grp[i], ]; all(lig$id_profil %in% reg1$lignes$id_profil) }, logical(1))) })
 ok("C2 : recyclage numéroté après variante_max de C1, hash_das de C1 exclus",
-   all(recycles_c2$variante_debut == reg1$par_profil$variante_max[match(recycles_c2$id_profil, reg1$par_profil$id_profil)] + 1L) && all(nzchar(recycles_c2$hash_exclus)) && all(vierges_c2$variante_debut == 1L))
+   { # §29 : un profil sans diag2 éclaté en plusieurs codes Z partage son id_profil entre plusieurs lignes : plages de variantes DISJOINTES (decaler_variantes_partagees), la première après variante_max
+       vm <- reg1$par_profil$variante_max[match(recycles_c2$id_profil, reg1$par_profil$id_profil)]; part <- recycles_c2$id_profil %in% recycles_c2$id_profil[duplicated(recycles_c2$id_profil)]
+       dec <- stats::ave(as.numeric(recycles_c2$n_var), recycles_c2$id_profil, FUN = function(v) cumsum(v) - v)
+       all(recycles_c2$variante_debut == vm + 1L + dec) && all(recycles_c2$variante_debut[!part] == vm[!part] + 1L) && all(nzchar(recycles_c2$hash_exclus)) && all(vierges_c2$variante_debut == 1L + stats::ave(as.numeric(vierges_c2$n_var), vierges_c2$id_profil, FUN = function(v) cumsum(v) - v)) })
 ok("C2 : plancher automatique — chaque DP du catalogue de la population sélectionné", all(unique(paste(population_de(parts$cage, POPULATIONS), parts$diag2)) %in% unique(paste(sel_c2$population, sel_c2$diag2))))
 mt2 <- yaml::read_yaml(FICHIER_SELECTION_META())
 ok("meta_tirage C2 : campagne, registre actif, recette tracés ; garde-fou sur CAMPAGNE", mt2$CAMPAGNE == "C2" && isTRUE(mt2$REGISTRE_ACTIF) && mt2$RECETTE_ID == RECETTE_ID && grepl("CAMPAGNE", verifier_meta_tirage(mt2, modifyList(mt2, list(CAMPAGNE = "C3")), c("CAMPAGNE"))))
@@ -759,16 +836,28 @@ finaux2 <- lire_corpus_final("C2", branche = "long"); liv2 <- lire_corpus_final(
 digest_branche <- function(d){ d <- as.data.frame(d); d <- d[, sort(names(d)), drop = FALSE]; for(cc in names(d)){ v <- as.character(d[[cc]]); v[is.na(v)] <- ""; d[[cc]] <- v }
   d <- d[do.call(order, c(d, list(method = "radix"))), , drop = FALSE]; substr(sha256_vec(paste(c(paste(names(d), collapse = "\t"), do.call(paste, c(d, sep = "\t"))), collapse = "\n")), 1, 16) }
 dig_longs_c2 <- digest_branche(finaux2); cat("   empreinte canonique de la branche longs C2 :", dig_longs_c2, "(", nrow(finaux2), "lignes,", ncol(finaux2), "colonnes )\n")
-ok("identité de la branche LONGS avant / après le chantier « type_unite côté courts » : empreinte canonique de la branche longs de C2 == valeur figée AVANT le chantier (a54029641743361a, identique avec et sans arrow)",
-   identical(dig_longs_c2, "a54029641743361a") && nrow(finaux2) == 54 && ncol(finaux2) == 36)
+# §29 (chantier « Z sans DR ») : la valeur change LÉGITIMEMENT — changement DIT et JUSTIFIÉ au journal (§29.12) AVANT la nouvelle valeur :
+#   (1) deux colonnes de plus dans la branche (requalif, das_obligatoire : 36 -> 38) ; (2) les FIXTURES_Z ajoutent 7 groupes de quota en population
+#   adulte (4 DP + 3 codes Z posés) : NB_CRH_CIBLE se répartit sur davantage de groupes, moins de variantes par DP, donc moins de scénarios nouveaux
+#   gardés en C2 sous registre (54 -> 39 lignes). CONTRE-ÉPREUVE (journal §29.16) : la suite entière rejouée sur la base privée des séjours FIXTURES_Z
+#   rend, pour cette branche privée des deux colonnes nouvelles, EXACTEMENT l'ancienne valeur a54029641743361a (54 lignes) — rien d'autre ne l'a fait bouger.
+#   Valeur d'avant le chantier : a54029641743361a (54 lignes, 36 colonnes). Nouvelle valeur PROPOSÉE, soumise à décision explicite (Q144).
+ok("identité de la branche LONGS : empreinte canonique de la branche longs de C2 == valeur figée (52ba5b921d0d9c90, 39 lignes × 38 colonnes, identique avec et sans arrow ; avant le chantier « Z sans DR » : a54029641743361a, 54 × 36 — changement justifié au journal §29.12, contre-épreuve §29.16)",
+   identical(dig_longs_c2, "52ba5b921d0d9c90") && nrow(finaux2) == 39 && ncol(finaux2) == 38 && all(COLS_REGLE_Z %in% names(finaux2)))
 # Garde de la doctrine kit (§27) : le kit ne touche NI les graines NI le catalogue NI les pivots courts — empreintes du catalogue, des
 # id_profil, du tirable courts et des identifiants courts == valeurs figées sur le commit b56a7cc, AVANT le chantier (même fonction d'empreinte).
 EMPREINTES_AVANT_KIT <- c(catalogue = "a396c5fb7de23ada", id_profil = "18d3332291bb9cac", pivots = "51e8e8ba359cd8e0", id_courts = "18386489d3546c0a")
 empreintes_ids <- function(cat_, piv_) c(catalogue = digest_branche(cat_), id_profil = substr(sha256_vec(paste(sort(cat_$id_profil, method = "radix"), collapse = "\n")), 1, 16),
                                          pivots = digest_branche(piv_), id_courts = substr(sha256_vec(paste(sort(id_profil_courts_de(piv_), method = "radix"), collapse = "\n")), 1, 16))
 cat_n <- lire_catalogue(DIR_CATALOGUE()); piv_n <- arrow::read_parquet(FICHIER_PIVOTS_COURTS())
-ok("doctrine kit, garde (kit neutre) : catalogue (1047 profils), id_profil, tirable courts (165 pivots) et identifiants courts == empreintes figées AVANT le chantier ; l'empreinte canonique des longs (a54029641743361a) est donc inchangée sous kit neutre",
-   identical(empreintes_ids(cat_n, piv_n), EMPREINTES_AVANT_KIT) && nrow(cat_n) == 1047 && nrow(piv_n) == 165 && sum(cat_n$diagnostic_associes == "NA") == 17)
+# §29 : les fixtures Z ajoutent 5 profils au catalogue et 5 pivots au tirable, tous dans LEUR strate (ghm2 23M201 : K359, N185, O244, Z853 et
+# le profil sans diag2). Les valeurs figées ne sont PAS recopiées : elles sont affirmées, inchangées, sur le catalogue et le tirable HORS de cette
+# strate — les 1 047 profils et 165 pivots d'avant le chantier, mêmes lignes, mêmes identifiants (recettes id_v1 / id_courts_v1 intactes).
+FZ <- "23M201"; cat_h <- cat_n[cat_n$ghm2 != FZ, , drop = FALSE]; piv_h <- piv_n[piv_n$ghm2 != FZ, , drop = FALSE]
+ok("doctrine kit, garde (kit neutre) : HORS de la strate des fixtures Z (§29), catalogue (1047 profils), id_profil, tirable courts (165 pivots) et identifiants courts == empreintes figées AVANT le chantier doctrine kit — valeurs INCHANGÉES ; les fixtures Z n'ajoutent que 5 profils (dont 1 sans diag2, part « 0 ») et 5 pivots (dont 1 sans diag2), aux identifiants distincts de tous les autres",
+   identical(empreintes_ids(cat_h, piv_h), EMPREINTES_AVANT_KIT) && nrow(cat_h) == 1047 && nrow(piv_h) == 165 && sum(cat_h$diagnostic_associes == "NA") == 17 &&
+     nrow(cat_n) == 1052 && nrow(piv_n) == 170 && sum(is.na(cat_n$diag2)) == 1 && sum(is.na(piv_n$diag2)) == 1 && all(cat_n$lettre[is.na(cat_n$diag2)] == LETTRE_SANS_DIAG) &&
+     !anyDuplicated(cat_n$id_profil) && !anyDuplicated(id_profil_courts_de(piv_n)) && setequal(cat_n$diag2[cat_n$ghm2 == FZ], c("K359", "N185", "O244", "Z853", NA)))
 ok("C2 : registre_C2 (deux branches) écrit automatiquement en fin de finalisation ; 3 campagnes (C1, C1b, C2) ; scénarios C2 == corpus C2 (longs ET courts) ; agrégats par branche",
    reg2$nb_campagnes == 3 && setequal(reg2$lignes$id_scenario[reg2$lignes$campagne == "C2"], unique(liv2$id_scenario)) && setequal(reg2$lignes$id_scenario[reg2$lignes$campagne == "C2" & reg2$lignes$branche == "long"], unique(finaux2$id_scenario)) &&
      reg2$par_campagne$nb_courts[reg2$par_campagne$campagne == "C2"] == dplyr::n_distinct(sc_c2$id_scenario) && reg2$par_campagne$nb_courts[reg2$par_campagne$campagne == "C1b"] == 0 && nrow(reg2$par_branche) == 2 &&
@@ -864,7 +953,9 @@ for(o in names(ANCIENS_NOMS_REFS)){ cp(ref_proj(ANCIENS_NOMS_REFS[[o]], src), fi
 invisible(Sys.setFileTime(file.path(old, "exports_diagnostic", names(ANCIENS_NOMS_REFS) %+% ".parquet"), as.POSIXct("2026-01-01 00:00:00")))   # doublons inter-profils plus anciens
 for(f in list.files(file.path(src, "20_catalogue", "catalogue_longs_seuil"), pattern = "^part_")) cp(file.path(src, "20_catalogue", "catalogue_longs_seuil", f), file.path(old, "exports", "catalogue_longs_seuil", f))
 side_src <- yaml::read_yaml(file.path(src, "20_catalogue", "catalogue_longs_seuil", "_meta.yaml")); yaml::write_yaml(side_src[setdiff(names(side_src), c("magasin", CLES_MAGASINS$catalogue))], file.path(old, "exports", "catalogue_longs_seuil", "_sidecar.yaml"))
-cp(file.path(src, "20_catalogue", "catalogue_longs_seuil_meta.yaml"), file.path(old, "exports", "catalogue_longs_seuil_meta.yaml")); cp(file.path(src, "20_catalogue", "catalogue_longs_seuil.parquet.ancien"), file.path(old, "exports", "catalogue_longs_seuil.parquet.ancien"))
+# §29 : un dossier ANTÉRIEUR au chantier ne porte ni la clé doctrine_z ni ref_z_autonomes (pas d'ancien nom) : le méta du catalogue d'origine est recopié SANS la clé
+{ cm_src <- yaml::read_yaml(file.path(src, "20_catalogue", "catalogue_longs_seuil_meta.yaml")); yaml::write_yaml(cm_src[setdiff(names(cm_src), CLE_DOCTRINE_Z)], file.path(old, "exports", "catalogue_longs_seuil_meta.yaml")) }
+cp(file.path(src, "20_catalogue", "catalogue_longs_seuil.parquet.ancien"), file.path(old, "exports", "catalogue_longs_seuil.parquet.ancien"))
 # corpus courts HISTORIQUE et corpus longs daté = les sorties RÉELLES des anciens scripts d'entrée (projet_v8_ancien) ; chunks courts anciens (ignorés)
 cp(f_courts_anc, file.path(old, "exports", "scenarios_courts_v8_20260918.parquet")); cp(f_courts_anc, file.path(old, "exports", "scenarios_courts_v8_20260101.parquet"))
 invisible(Sys.setFileTime(file.path(old, "exports", "scenarios_courts_v8_20260101.parquet"), as.POSIXct("2026-01-01 00:00:00")))
@@ -889,15 +980,27 @@ ok("réorganisation (executer) == plan : magasins peuplés (partiels, 9 refs ref
    all(file.exists(file.path(proj_reo, "results", plan_reo$destination[plan_reo$categorie == "reconnu"]))) && file.exists(FICHIER_REFERENCES_META()) && file.exists(FICHIER_COURTS_META()) && file.exists(FICHIER_CATALOGUE_META()) &&
      file.exists(FICHIER_COURTS_HISTORIQUE()) && file.exists(FICHIER_COURTS_HISTORIQUE_META()) && yaml::read_yaml(FICHIER_COURTS_HISTORIQUE_META())$date_origine == "20260918" && yaml::read_yaml(FICHIER_COURTS_META())$magasin == "courts" &&
      !any(grepl("^30_courts/chunks", plan_reo$destination[plan_reo$categorie == "reconnu"])) && plan_reo$categorie[plan_reo$source == "exports/chunks/courts_chunk_0001.parquet"] == "ignore" &&
-     length(list.files(DIR_PARTIELS, pattern = "\\.parquet$")) == 6 && all(file.exists(vapply(NOMS_REFS, FICHIER_REF, character(1)))) && !file.exists(file.path(DIR_REFERENCES, "ref_pivots_courts.parquet")) && yaml::read_yaml(FICHIER_CATALOGUE_META())$magasin == "catalogue" &&
+     length(list.files(DIR_PARTIELS, pattern = "\\.parquet$")) == 6 && all(file.exists(vapply(setdiff(NOMS_REFS, "ref_z_autonomes"), FICHIER_REF, character(1)))) && !file.exists(FICHIER_REF("ref_z_autonomes")) && !file.exists(file.path(DIR_REFERENCES, "ref_pivots_courts.parquet")) && yaml::read_yaml(FICHIER_CATALOGUE_META())$magasin == "catalogue" &&
      lire_registre(DIR_REGISTRE())$nb_campagnes == 3 && dir.exists(old) && length(list.files(old, recursive = TRUE)) == nrow(plan_reo) && !file.exists(file.path(proj_reo, "results", "notes.txt")) && !file.exists(file.path(proj_reo, "results", "10_references", "bizarre.parquet")))
 o2 <- sortie(etape_reorganiser(mode = "executer", migrer_registre = TRUE))
 ok("réorganisation idempotente (relance : tout déjà présent, rien recopié)", any(grepl("0 fichiers copiés", o2)))
 ok("réorganisation : garde-fou magasin différent déjà présent -> stop", { m <- yaml::read_yaml(file.path(old, "partiels", "partiels_meta.yaml")); m$K_GRAINE_LONGS <- 9L; yaml::write_yaml(m, file.path(old, "partiels", "partiels_meta.yaml"))
    err <- tryCatch({ invisible(sortie(etape_reorganiser(mode = "executer"))); NULL }, error = function(e) conditionMessage(e)); !is.null(err) && grepl("magasin différent déjà présent", err) })
-ok("après réorganisation : etat_pipeline FAIT pour refs, partiels, catalogue (partitionné), tirable courts ; courts de la campagne C3 À FAIRE ; seule garde en écart : les références réorganisées, antérieures à la clé empreinte_codes_diabete (§28 : FORCER_REFS, voulu) ; mention [partagé]",
-   { e <- etat_pipeline(); all(e$statut[e$etape %in% c("etape_refs", "etape_partiels_longs", "etape_catalogue", "etape_repartitionner_catalogue", "tirable_courts")] == "FAIT") && e$statut[e$etape == "etape_tirage_courts"] == "À FAIRE" &&
-     !any(grepl("GARDE EN ÉCART", e$preuve[e$etape != "etape_refs"])) && grepl("GARDE EN ÉCART : empreinte_codes_diabete", e$preuve[e$etape == "etape_refs"]) && all(e$partage[e$etape %in% c("etape_refs", "etape_catalogue", "tirable_courts")] == "[partagé]") && e$partage[e$etape == "etape_tirage_courts"] == "[profil]" && grepl("corpus courts historique présent", e$preuve[e$etape == "tirable_courts"]) == FALSE })
+ok("après réorganisation d'un dossier ANTÉRIEUR au chantier §29 : etat_pipeline FAIT pour partiels, catalogue (partitionné), tirable courts ; références PARTIEL (ref_z_autonomes manquante : elle n'existait pas) ; courts de la campagne C3 À FAIRE ; gardes en écart : les références (empreinte_codes_diabete, §28, et doctrine_z), et hors références la SEULE clé doctrine_z (FORCER_*, voulu : coût de bascule) ; mention [partagé]",
+   { e <- etat_pipeline(); all(e$statut[e$etape %in% c("etape_partiels_longs", "etape_catalogue", "etape_repartitionner_catalogue", "tirable_courts")] == "FAIT") && e$statut[e$etape == "etape_refs"] == "PARTIEL" && grepl("manquantes : ref_z_autonomes", e$preuve[e$etape == "etape_refs"]) && e$statut[e$etape == "etape_tirage_courts"] == "À FAIRE" &&
+     all(grepl("GARDE EN ÉCART : doctrine_z$", grep("GARDE EN ÉCART", e$preuve[e$etape != "etape_refs"], value = TRUE))) && any(grepl("GARDE EN ÉCART", e$preuve[e$etape != "etape_refs"])) && grepl("GARDE EN ÉCART : empreinte_codes_diabete, doctrine_z", e$preuve[e$etape == "etape_refs"]) && all(e$partage[e$etape %in% c("etape_refs", "etape_catalogue", "tirable_courts")] == "[partagé]") && e$partage[e$etape == "etape_tirage_courts"] == "[profil]" && grepl("corpus courts historique présent", e$preuve[e$etape == "tirable_courts"]) == FALSE })
+# ---- §29 — COÛT DE BASCULE exercé : les quatre magasins d'un dossier antérieur au chantier sont REFUSÉS par leur garde (clé doctrine_z absente du méta),
+# chacun nommant son drapeau FORCER_* ; ref_z_autonomes absente -> message actionnable. Puis la suite se déroule « sans re-extraction » : la matière de ces
+# magasins est celle du projet principal, CONSTRUITE sous la doctrine courante — le test déclare donc la clé à leur méta et y dépose ref_z_autonomes (ce que
+# FORCER_PARTIELS / FORCER_REFS / FORCER_CATALOGUE / FORCER_COURTS feraient en les régénérant).
+metas_reo <- c(partiels = FICHIER_PARTIELS_META(), references = FICHIER_REFERENCES_META(), catalogue = FICHIER_CATALOGUE_META(), courts = FICHIER_COURTS_META())
+ok("coût de bascule (§29) : dossier antérieur au chantier, réorganisé -> les QUATRE magasins partagés en écart sur doctrine_z (méta sans la clé ; courant = signature des quatre référentiels), message nommant FORCER_PARTIELS / FORCER_REFS / FORCER_CATALOGUE / FORCER_COURTS ; ref_z_autonomes absente -> arrêt actionnable (FORCER_REFS)",
+   { v <- lapply(names(metas_reo), function(mg) verifier_magasin(mg, yaml::read_yaml(metas_reo[[mg]]), config_magasins()))
+     all(file.exists(metas_reo)) && all(vapply(v, function(x) !x$ok && CLE_DOCTRINE_Z %in% x$differences && grepl("doctrine_z : magasin =  ; courant = z_sans_dr ", x$message), logical(1))) &&
+       all(mapply(function(x, d) grepl(d %+% " <- TRUE", x$message), v, c("FORCER_PARTIELS", "FORCER_REFS", "FORCER_CATALOGUE", "FORCER_COURTS"))) &&
+       { err <- tryCatch({ lire_ref_z_autonomes("test"); NULL }, error = function(e) conditionMessage(e)); !is.null(err) && grepl("ref_z_autonomes absente", err) && grepl("FORCER_REFS <- TRUE", err) } })
+for(f in c(metas_reo, FICHIER_CATALOGUE_MONO_META())) if(file.exists(f)){ m_z <- yaml::read_yaml(f); m_z[[CLE_DOCTRINE_Z]] <- signature_doctrine_z(doctrine_z_courante()); yaml::write_yaml(m_z, f) }
+cp(ref_proj("ref_z_autonomes", src), FICHIER_REF("ref_z_autonomes"))
 # ---- Doctrine kit (§27) sur un magasin de références ANTÉRIEUR au kit (réorganisé) : kit absent -> arrêt actionnable ; kit importé ->
 # références en écart (clés millesime_kit / version_livraison) -> FORCER_REFS ; l'adoption exige les deux (re-habillage sur la photographie courante)
 ok("kit absent (magasin réorganisé) : etat_pipeline l'annonce ; adoption, sélection et références gardées s'arrêtent sur le message actionnable « importer d'abord : 03, chunk importer_codes_kit »",
@@ -1090,15 +1193,17 @@ ok("E669 -> E660x : cibles dérivées du kit — E6601 / E6602 (supprimés) ne s
    { e <- grep("^E66[09]", unlist(das_refs), value = TRUE); cat("   E660x pourvus par les références sous kit réduit :", paste(names(table(e)), table(e), sep = " = ", collapse = " ; "), "\n")
      length(e) > 0 && all(e %in% paste0("E660", c(0, 3:9))) && !"E6602" %in% e && "E6602" %in% lire_r("ref_distribution_e660")$code && "E6600" %in% lire_r("ref_das_aigu")$diag2 && "E6600" %in% lire_r("ref_v_admin_longs")$diag2 })
 cat_k <- lire_catalogue(DIR_CATALOGUE()); piv_k <- arrow::read_parquet(FICHIER_PIVOTS_COURTS())
-ok("garde : sous kit RÉDUIT aussi, catalogue, id_profil, tirable courts et identifiants courts == empreintes figées AVANT le chantier (graines et catalogue jamais filtrés : les codes hors kit et les DP interdits y demeurent)",
-   identical(empreintes_ids(cat_k, piv_k), EMPREINTES_AVANT_KIT) && all(DP_INTERDITS %in% cat_k$diag2) && all(DP_INTERDITS %in% piv_k$diag2) && any(grepl("(^| )E6602( |$)", cat_k$diagnostic_associes)) && any(grepl("(^| )I500( |$)", cat_k$diagnostic_associes)) && identical(cat_k$id_profil, id_profil_de(cat_k)))
+ok("garde : sous kit RÉDUIT aussi, HORS de la strate des fixtures Z (§29), catalogue, id_profil, tirable courts et identifiants courts == empreintes figées AVANT le chantier doctrine kit, valeurs inchangées (graines et catalogue jamais filtrés : les codes hors kit et les DP interdits y demeurent)",
+   identical(empreintes_ids(cat_k[cat_k$ghm2 != FZ, , drop = FALSE], piv_k[piv_k$ghm2 != FZ, , drop = FALSE]), EMPREINTES_AVANT_KIT) && nrow(cat_k) == 1052 && nrow(piv_k) == 170 && all(DP_INTERDITS %in% cat_k$diag2) && all(DP_INTERDITS %in% piv_k$diag2) && any(grepl("(^| )E6602( |$)", cat_k$diagnostic_associes)) && any(grepl("(^| )I500( |$)", cat_k$diagnostic_associes)) && identical(cat_k$id_profil, id_profil_de(cat_k)))
 Sys.setenv(SCENARIOS_PMSI_PROFIL = "production"); surcharger(SURCHARGE_PROD_ISOLE, "PATH_RESULTS <- '" %+% file.path(proj_kit, "results") %+% "/'", "CAMPAGNE <- 'K1'", "REGISTRE_ACTIF <- TRUE")
 log_kt <- sortie(lancer("tirage.R"))
 msel <- yaml::read_yaml(FICHIER_SELECTION_META()); sel_k <- purrr::list_rbind(purrr::compact(lapply(names(POPULATIONS), function(pp) lire_catalogue(DIR_SELECTION(pp)))))
 ok("sélection des longs : les profils dont le DP est non codable (I500, père interdit) ou interdit en DP (K802) sont exclus AVANT les quotas, comptés et imprimés (« N profils exclus, M scénarios potentiels : doctrine kit, DP interdit »), codes au méta de sélection ; catalogue intact",
    { n_ex <- sum(cat_k$diag2 %in% DP_INTERDITS); dk <- msel$doctrine_kit
      setequal(unlist(dk$dp_exclus), DP_INTERDITS) && dk$profils_exclus_dp_interdit == n_ex && n_ex > 0 && dk$scenarios_potentiels > 0 && dk$version_livraison == "fixture-reduit" && !any(sel_k$diag2 %in% DP_INTERDITS) && nrow(sel_k) > 0 &&
-       any(grepl(sprintf("^%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit", n_ex, dk$scenarios_potentiels), log_kt)) && sum(vapply(msel$par_population, function(m) as.integer(m$nb_dp), integer(1))) == nrow(dplyr::distinct(dplyr::mutate(cat_k[!cat_k$diag2 %in% DP_INTERDITS & graine_admise_kit(cat_k$diagnostic_associes, ikr), ], population = population_de(cage, POPULATIONS)), population, diag2)) &&
+       any(grepl(sprintf("^%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit", n_ex, dk$scenarios_potentiels), log_kt)) && # §29 : « DP » des quotas = diag2, ou le code Z posé pour le profil sans diag2 (un groupe par Z : Z038, Z431, Z940, tous au kit réduit)
+       sum(vapply(msel$par_population, function(m) as.integer(m$nb_dp), integer(1))) == nrow(dplyr::distinct(dplyr::mutate(cat_k[!is.na(cat_k$diag2) & !cat_k$diag2 %in% DP_INTERDITS & graine_admise_kit(cat_k$diagnostic_associes, ikr), ], population = population_de(cage, POPULATIONS)), population, diag2)) + length(msel$z_autonomes$codes_z_poses) &&
+       identical(sort(unlist(msel$z_autonomes$codes_z_poses)), c("Z038", "Z431", "Z940")) &&
        grepl("PAS un nombre de scénarios perdus", dk$legende_scenarios_potentiels) })
 ok("Q98 — sélection des longs : un profil dont la GRAINE porte un code hors kit (sous le kit réduit allégé : I500, père interdit ; E6602, supprimé) n'est PAS sélectionné (exclusion à la lecture, avant les quotas, parmi les profils à DP admis) ; compté et imprimé (« N profils exclus : doctrine kit, graine hors kit »), codes et comptes par population au méta de sélection ; la graine vide (« NA ») reste admise ; catalogue intact (empreintes ci-dessus)",
    { dk <- msel$doctrine_kit; gk <- !cat_k$diag2 %in% DP_INTERDITS & !graine_admise_kit(cat_k$diagnostic_associes, ikr); n_gr <- sum(gk); cg <- codes_graine_hors_kit(cat_k$diagnostic_associes[gk], ikr)

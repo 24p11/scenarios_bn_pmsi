@@ -1,0 +1,8 @@
+prefixe,libelle,justification
+Z80,Antécédents familiaux de tumeur maligne,facteur de risque en DR d'une chirurgie prophylactique (Z40) — principe général acté
+Z85,Antécédents personnels de tumeur maligne,règle T5 : DP Z42.1 + DR Z85.3 après mastectomie pour tumeur
+Z8670,Antécédents personnels de maladies cérébrovasculaires,dispositif cardio-vasculaire ancien (Z45.88) — principe général acté
+Z88,Antécédents personnels d'allergie à des médicaments et des substances biologiques,désensibilisation (Z51.6) — principe général acté
+Z901,Absence acquise de sein(s),règle T5 : DP Z42.1 + DR Z90.1 hors tumeur
+Z910,"Antécédents personnels d'allergie, autre qu'à des médicaments et des substances biologiques",désensibilisation (Z51.6) — principe général acté
+Z94,Greffe d'organe et de tissu,règle S2 : le statut de greffé porte l'information médicale

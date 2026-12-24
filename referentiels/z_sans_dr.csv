@@ -1,0 +1,639 @@
+code,libelle,verdict,justification
+Z000,Examen médical général,sans DR (Z autonome),"examen général, sujet sans plainte"
+Z001,Examen de routine de l'enfant,sans DR (Z autonome),"examen général, sujet sans plainte"
+Z002,Examen à la période de croissance rapide de l'enfance,sans DR (Z autonome),"examen général, sujet sans plainte"
+Z003,Examen de l'adolescent en cours de croissance,sans DR (Z autonome),"examen général, sujet sans plainte"
+Z004,"Examen psychiatrique général, non classé ailleurs",sans DR (Z autonome),"examen général, sujet sans plainte"
+Z005,Examen d'un donneur éventuel d'organe et de tissu,sans DR (Z autonome),"examen général, sujet sans plainte"
+Z006,Examen de comparaison et de contrôle dans le cadre d'un programme de recherche clinique,DR requis (la maladie étudiée par le protocole) ; volontaire sain = enrichissement futur,essai clinique : volontaire sain ou malade selon l'essai
+Z008,Autres examens généraux,sans DR (Z autonome),"examen général, sujet sans plainte"
+Z010,Examen des yeux et de la vision,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z011,Examen des oreilles et de l'audition,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z012,Examen dentaire,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z013,Mesure de la tension artérielle,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z014,Examen gynécologique (de routine) (général),sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z015,Tests cutanés de diagnostic et de sensibilisation,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z016,"Examen radiologique, non classé ailleurs",sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z017,Examens de laboratoire,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z018,Autres examens spéciaux précisés,sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z019,"Examen spécial, sans précision",sans DR (Z autonome),"examen spécial, sujet sans plainte"
+Z022,Examen pour l'admission dans une autre institution,sans DR (Z autonome),examen administratif
+Z024,Examen pour le permis de conduire,sans DR (Z autonome),examen administratif
+Z025,Examen pour la pratique d'un sport,sans DR (Z autonome),examen administratif
+Z026,Examen à des fins d'assurance,sans DR (Z autonome),examen administratif
+Z027,Délivrance d'un certificat médical,sans DR (Z autonome),examen administratif
+Z028,Autres examens à des fins administratives,sans DR (Z autonome),examen administratif
+Z029,"Examen à des fins administratives, sans précision",sans DR (Z autonome),examen administratif
+Z030,Mise en observation pour suspicion de tuberculose,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z031,Mise en observation pour suspicion de tumeur maligne,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z032,Mise en observation pour suspicion de troubles mentaux et du comportement,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z033,Mise en observation pour suspicion d'affection du système nerveux,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z034,Mise en observation pour suspicion d'infarctus du myocarde,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z035,Mise en observation pour suspicion d'autres affections cardio-vasculaires,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z036,Mise en observation pour suspicion d'effet toxique de substances ingérées,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z038,Mise en observation pour suspicion d'autres maladies,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z039,"Mise en observation pour suspicion de maladie, sans précision",catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,suspicion infirmée : pas de maladie retenue
+Z040,Alcootest et recherche de substances pharmacologiques dans le sang,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z041,Examen et mise en observation après un accident de transport,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z042,Examen et mise en observation après un accident de travail,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z043,Examen et mise en observation après un autre accident,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z044,Examen et mise en observation après allégation de viol et de séduction,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z045,Examen et mise en observation après d'autres blessures dues à une agression,catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z046,"Examen psychiatrique général, à la demande des autorités",catégorie suspicion non confirmée : jamais de DR ; maladie établie → requalifier,observation post-accident/agression : pas de lésion retenue
+Z04800,Examen et mise en observation pour enregistrement électroencéphalographique de longue durée,requalifier si maladie établie ; Z autonome « suspicion infirmée » si symptôme,examen exploratoire : maladie déjà connue ou simple suspicion ?
+Z04801,Examen et mise en observation pour polysomnographie,requalifier si maladie établie ; Z autonome « suspicion infirmée » si symptôme,examen exploratoire : maladie déjà connue ou simple suspicion ?
+Z04802,Examen et mise en observation pour bilan préopératoire,"requalifier : la maladie passe en DP, contexte 'bilan préopératoire' dans le narratif",examen exploratoire : maladie déjà connue ou simple suspicion ?
+Z04880,Autres examens et mises en observation pour d'autres raisons précisées,requalifier si maladie établie ; Z autonome « suspicion infirmée » si symptôme,examen exploratoire : maladie déjà connue ou simple suspicion ?
+Z080,Examen de contrôle après traitement chirurgical d'une tumeur maligne,DR requis,la maladie surveillée (tumeur traitée) — XXI-11
+Z081,Examen de contrôle après radiothérapie pour tumeur maligne,DR requis,la maladie surveillée (tumeur traitée) — XXI-11
+Z082,Examen de contrôle après chimiothérapie pour tumeur maligne,DR requis,la maladie surveillée (tumeur traitée) — XXI-11
+Z087,Examen de contrôle après traitements combinés pour tumeur maligne,DR requis,la maladie surveillée (tumeur traitée) — XXI-11
+Z088,Examen de contrôle après d'autres traitements pour tumeur maligne,DR requis,la maladie surveillée (tumeur traitée) — XXI-11
+Z089,"Examen de contrôle après traitement pour tumeur maligne, sans précision",DR requis,la maladie surveillée (tumeur traitée) — XXI-11
+Z090,Examen de contrôle après traitement chirurgical d'autres affections,DR requis,la maladie surveillée — XXI-11
+Z091,Examen de contrôle après radiothérapie pour d'autres affections,DR requis,la maladie surveillée — XXI-11
+Z092,Examen de contrôle après chimiothérapie pour d'autres affections,DR requis,la maladie surveillée — XXI-11
+Z093,Examen de contrôle après psychothérapie,DR requis,la maladie surveillée — XXI-11
+Z094,Examen de contrôle après traitement d'une fracture,DR requis,la maladie surveillée — XXI-11
+Z097,Examen de contrôle après traitements combinés pour d'autres affections,DR requis,la maladie surveillée — XXI-11
+Z098,Examen de contrôle après d'autres traitements pour d'autres affections,DR requis,la maladie surveillée — XXI-11
+Z099,"Examen de contrôle après traitement pour une affection, sans précision",DR requis,la maladie surveillée — XXI-11
+Z103,Examen général de routine des équipes sportives,sans DR (Z autonome),examen de routine
+Z108,Examens généraux de routine d'autres sous-populations définies,sans DR (Z autonome),examen de routine
+Z110,Examen spécial de dépistage de maladies infectieuses intestinales,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z111,Examen spécial de dépistage de tuberculose pulmonaire,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z112,Examen spécial de dépistage d'autres maladies bactériennes,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z113,Examen spécial de dépistage des infections dont le mode de transmission est essentiellement sexuel,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z115,Examen spécial de dépistage d'autres maladies à virus,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z118,Examen spécial de dépistage d'autres maladies infectieuses et parasitaires,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z119,"Examen spécial de dépistage de maladies infectieuses et parasitaires, sans précision",sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z120,Examen spécial de dépistage de tumeur de l'estomac,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z121,Examen spécial de dépistage de tumeur de l'intestin,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z122,Examen spécial de dépistage de tumeur de l'appareil respiratoire,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z123,Examen spécial de dépistage de tumeur du sein,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z124,Examen spécial de dépistage de tumeur du col de l'utérus,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z125,Examen spécial de dépistage de tumeur de la prostate,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z126,Examen spécial de dépistage de tumeur de la vessie,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z128,Examen spécial de dépistage de tumeurs d'autres localisations,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z129,"Examen spécial de dépistage d'une tumeur, sans précision",sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z130,"Examen spécial de dépistage de maladies du sang, des organes hématopoïétiques et de certains troubles du système immunitaire",sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z131,Examen spécial de dépistage de diabète sucré,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z132,Examen spécial de dépistage des troubles de la nutrition,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z133,Examen spécial de dépistage des troubles mentaux et du comportement,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z134,Examen spécial de dépistage de certains troubles du développement de l'enfance,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z1350,Examen spécial de dépistage des affections des yeux,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z1351,Examen spécial de dépistage des affections des oreilles,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z136,Examen spécial de dépistage des affections cardio-vasculaires,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z137,Examen spécial de dépistage des malformations congénitales et anomalies chromosomiques,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z138,Examen spécial de dépistage d'autres maladies précisées,sans DR (Z autonome),"dépistage, sujet présumé sain"
+Z200,Sujets en contact avec et exposés à des maladies infectieuses intestinales,sans DR (Z autonome),contact : pas de maladie du sujet
+Z201,Sujets en contact avec et exposés à la tuberculose,sans DR (Z autonome),contact : pas de maladie du sujet
+Z202,Sujets en contact avec et exposés à des infections dont le mode de transmission est essentiellement sexuel,sans DR (Z autonome),contact : pas de maladie du sujet
+Z203,Sujets en contact avec et exposés à la rage,sans DR (Z autonome),contact : pas de maladie du sujet
+Z204,Sujets en contact avec et exposés à la rubéole,sans DR (Z autonome),contact : pas de maladie du sujet
+Z205,Sujets en contact avec et exposés à l'hépatite virale,sans DR (Z autonome),contact : pas de maladie du sujet
+Z206,Sujets en contact avec et exposés au virus de l'immunodéficience humaine [VIH],sans DR (Z autonome),contact : pas de maladie du sujet
+Z208,Sujets en contact avec et exposés à d'autres maladies transmissibles,sans DR (Z autonome),contact : pas de maladie du sujet
+Z209,Sujets en contact avec et exposés à une maladie transmissible non précisée,sans DR (Z autonome),contact : pas de maladie du sujet
+Z21,Infection asymptomatique par le virus de l'immunodéficience humaine [VIH],sans DR (Z autonome),statut VIH : serait le DP sinon
+Z221,Sujet porteur d'autres maladies intestinales infectieuses,sans DR (Z autonome),portage sans maladie
+Z223,Sujet porteur d'autres maladies bactériennes précisées,sans DR (Z autonome),portage sans maladie
+Z227,Sujet porteur d'infection tuberculeuse latente,sans DR (Z autonome),portage sans maladie
+Z228,Sujet porteur d'autres maladies infectieuses,sans DR (Z autonome),portage sans maladie
+Z229,"Sujet porteur d'une maladie infectieuse, sans précision",sans DR (Z autonome),portage sans maladie
+Z232,Nécessité d'une vaccination contre la tuberculose [BCG],sans DR (Z autonome),vaccination
+Z235,Nécessité d'une vaccination contre le tétanos seul,sans DR (Z autonome),vaccination
+Z237,Nécessité d'une vaccination contre la coqueluche seule,sans DR (Z autonome),vaccination
+Z238,Nécessité d'une vaccination contre d'autres maladies bactériennes uniques,sans DR (Z autonome),vaccination
+Z242,Nécessité d'une vaccination contre la rage,sans DR (Z autonome),vaccination
+Z243,Nécessité d'une vaccination contre la fièvre jaune,sans DR (Z autonome),vaccination
+Z245,Nécessité d'une vaccination contre la rubéole seule,sans DR (Z autonome),vaccination
+Z246,Nécessité d'une vaccination contre l'hépatite virale,sans DR (Z autonome),vaccination
+Z251,Nécessité d'une vaccination contre la grippe,sans DR (Z autonome),vaccination
+Z258,Nécessité d'une vaccination contre d'autres maladies virales uniques précisées,sans DR (Z autonome),vaccination
+Z268,Nécessité d'une vaccination contre d'autres maladies infectieuses uniques précisées,sans DR (Z autonome),vaccination
+Z269,"Nécessité d'une vaccination (contre une maladie infectieuse, sans précision)",sans DR (Z autonome),vaccination
+Z270,Nécessité d'une vaccination contre le choléra et la typhoïde-paratyphoïde [choléra+TAB],sans DR (Z autonome),vaccination
+Z271,Nécessité d'une vaccination associée contre diphtérie-tétanos-coqueluche [DTCoq],sans DR (Z autonome),vaccination
+Z272,Nécessité d'une vaccination contre diphtérie-tétanos-coqueluche et typhoïde-paratyphoïde [DTCoq+TAB],sans DR (Z autonome),vaccination
+Z273,Nécessité d'une vaccination contre diphtérie-tétanos-coqueluche et poliomyélite [DTCoq+polio],sans DR (Z autonome),vaccination
+Z274,Nécessité d'une vaccination contre rougeole-oreillons-rubéole [ROR],sans DR (Z autonome),vaccination
+Z278,Nécessité d'une vaccination contre d'autres associations de maladies infectieuses,sans DR (Z autonome),vaccination
+Z279,"Nécessité d'une vaccination associée contre plusieurs maladies infectieuses, sans précision",sans DR (Z autonome),vaccination
+Z280,Vaccination non faite en raison d'une contre-indication,sans DR (Z autonome),vaccination non faite
+Z288,Vaccination non faite pour d'autres raisons,sans DR (Z autonome),vaccination non faite
+Z289,"Vaccination non faite, sans précision",sans DR (Z autonome),vaccination non faite
+Z290,Isolement (prophylactique),sans DR (Z autonome),isolement prophylactique : pas de maladie du patient
+Z291,Immunothérapie prophylactique,DR requis,la maladie/immunodépression justifiant l'immunoprophylaxie
+Z292,Autres mesures de chimiothérapie prophylactique,DR requis,la maladie justifiant la chimioprophylaxie
+Z298,Autres mesures prophylactiques précisées,quarantaine — pas clair pour l'instant,prophylaxie : selon la mesure
+Z299,"Mesure prophylactique, sans précision",quarantaine — pas clair pour l'instant,prophylaxie : selon la mesure
+Z300,Conseils et avis généraux concernant la contraception,sans DR (Z autonome),"contraception, sujet sain"
+Z301,Mise en place d'un dispositif contraceptif (intra-utérin),sans DR (Z autonome),"contraception, sujet sain"
+Z302,Stérilisation,sans DR (Z autonome),"contraception, sujet sain"
+Z304,Surveillance de contraceptifs,sans DR (Z autonome),"contraception, sujet sain"
+Z305,Surveillance d'un dispositif contraceptif (intra-utérin),sans DR (Z autonome),"contraception, sujet sain"
+Z308,Autres prises en charge d'une contraception,sans DR (Z autonome),"contraception, sujet sain"
+Z309,"Prise en charge d'une contraception, sans précision",sans DR (Z autonome),"contraception, sujet sain"
+Z310,Tuboplastie ou vasoplastie après stérilisation,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z311,Insémination artificielle,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z312,Fécondation in vitro,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z313,Autres méthodes de fécondation assistée,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z314,Recherches et tests en vue d'une procréation,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z315,Conseil génétique,"Z autonome admis (conseil génétique, couple sain)",PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z316,Conseils et avis généraux en matière de procréation,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z3180,Greffe de tissu ovarien pour préservation de la fertilité,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z3188,Autres mesures et procédures procréatives,DR requis = l'infertilité (N97/N46) ; diag2 C1 → requalifier vers mdp,PMA : l'infertilité (N97/N46) est codable quand elle existe
+Z320,Grossesse non (encore) confirmée,sans DR (Z autonome),"grossesse : état, pas maladie"
+Z321,Grossesse confirmée,sans DR (Z autonome),"grossesse : état, pas maladie"
+Z33,Grossesse constatée fortuitement,sans DR (Z autonome),grossesse : état
+Z340,Surveillance d'une première grossesse normale,sans DR (Z autonome),grossesse normale
+Z348,Surveillance d'une autre grossesse normale,sans DR (Z autonome),grossesse normale
+Z349,"Surveillance d'une grossesse normale, sans précision",sans DR (Z autonome),grossesse normale
+Z350,Surveillance d'une grossesse avec antécédent de stérilité,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z351,Surveillance d'une grossesse avec antécédent d'avortement,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z352,Surveillance d'une grossesse avec d'autres antécédents obstétricaux pathologiques et difficultés à procréer,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z353,Surveillance d'une grossesse avec antécédent de soins prénatals insuffisants,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z354,Surveillance d'une grossesse avec multiparité élevée,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z355,Surveillance d'une primipare âgée,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z356,Surveillance d'une primipare très jeune,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z357,Surveillance d'une grossesse à haut risque du fait de problèmes sociaux,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z358,Surveillance d'autres grossesses à haut risque,requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z359,"Surveillance de grossesse à haut risque, sans précision",requalifier (FFRSP) : pathologie O → DP + Z35 en DAS obligatoire ; terrain pur → Z autonome sans DR,grossesse à risque : le risque est parfois une maladie codable
+Z360,Dépistage prénatal d'anomalies chromosomiques,sans DR (Z autonome),dépistage prénatal
+Z361,Dépistage prénatal d'un taux élevé d'alpha-foetoprotéines,sans DR (Z autonome),dépistage prénatal
+Z362,Autres dépistages prénatals par amniocentèse,sans DR (Z autonome),dépistage prénatal
+Z363,Dépistage prénatal de malformations par échographie et autres méthodes physiques,sans DR (Z autonome),dépistage prénatal
+Z364,Dépistage prénatal de retard de croissance du foetus par échographie et autres méthodes physiques,sans DR (Z autonome),dépistage prénatal
+Z365,Dépistage prénatal d'iso-immunisation,sans DR (Z autonome),dépistage prénatal
+Z368,Autres dépistages prénatals,sans DR (Z autonome),dépistage prénatal
+Z369,"Dépistage prénatal, sans précision",sans DR (Z autonome),dépistage prénatal
+Z380,"Enfant unique, né à l'hôpital",sans DR (Z autonome),nouveau-né — XXI-25
+Z381,"Enfant unique, né hors d'un hôpital",sans DR (Z autonome),nouveau-né — XXI-25
+Z382,"Enfant unique, lieu de naissance non précisé",sans DR (Z autonome),nouveau-né — XXI-25
+Z383,"Jumeaux, nés à l'hôpital",sans DR (Z autonome),nouveau-né — XXI-25
+Z384,"Jumeaux, nés hors d'un hôpital",sans DR (Z autonome),nouveau-né — XXI-25
+Z386,"Autres naissances multiples, enfants nés à l'hôpital",sans DR (Z autonome),nouveau-né — XXI-25
+Z3900,Soins et examens immédiatement après un accouchement hors d'un établissement de santé,sans DR (Z autonome),post-partum physiologique
+Z3908,"Soins et examens immédiatement après l'accouchement, autres et sans précision",sans DR (Z autonome),post-partum physiologique
+Z391,Soins et examens de l'allaitement maternel,sans DR (Z autonome),post-partum physiologique
+Z392,Contrôle de routine au cours du post-partum,sans DR (Z autonome),post-partum physiologique
+Z4000,Ablation prophylactique de sein,"DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR",chirurgie prophylactique : le facteur (souvent un Z8x !) en DR ?
+Z4001,Ablation prophylactique d'organe de l'appareil génital féminin,"DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR",chirurgie prophylactique : le facteur (souvent un Z8x !) en DR ?
+Z4002,Ablation prophylactique d'organe de l'appareil digestif,"DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR",chirurgie prophylactique : le facteur (souvent un Z8x !) en DR ?
+Z4008,Ablation prophylactique d'autres organes,"DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR",chirurgie prophylactique : le facteur (souvent un Z8x !) en DR ?
+Z408,Autres opérations prophylactiques,"DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR",chirurgie prophylactique : le facteur (souvent un Z8x !) en DR ?
+Z409,"Opération prophylactique, sans précision","DR requis : cancer controlatéral actif, anomalie génétique, ou Z80.x en DR",chirurgie prophylactique : le facteur (souvent un Z8x !) en DR ?
+Z411,Autres opérations plastiques pour raisons esthétiques,sans DR (Z autonome),esthétique/convenance : pas de maladie
+Z412,Circoncision rituelle et de routine,sans DR (Z autonome),esthétique/convenance : pas de maladie
+Z4180,Intervention de confort,sans DR (Z autonome),esthétique/convenance : pas de maladie
+Z4188,"Autres thérapies sans raison médicale, non classées ailleurs",sans DR (Z autonome),esthétique/convenance : pas de maladie
+Z420,Soins de contrôle comprenant une opération plastique de la tête et du cou,règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR,contrôle chir. plastique : cancer traité (reconstruction) codable
+Z421,Soins de contrôle comprenant une opération plastique du sein,"DR requis (T5) : Z85.3 si mastectomie pour tumeur, Z90.1 hors tumeur ; C50 actif → requalifier/filtrer",contrôle chir. plastique : cancer traité (reconstruction) codable
+Z422,Soins de contrôle comprenant une opération plastique d'autres parties du tronc,règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR,contrôle chir. plastique : cancer traité (reconstruction) codable
+Z423,Soins de contrôle comprenant une opération plastique des extrémités supérieures,règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR,contrôle chir. plastique : cancer traité (reconstruction) codable
+Z424,Soins de contrôle comprenant une opération plastique des extrémités inférieures,règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR,contrôle chir. plastique : cancer traité (reconstruction) codable
+Z428,Soins de contrôle comprenant une opération plastique d'autres parties du corps,règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR,contrôle chir. plastique : cancer traité (reconstruction) codable
+Z429,"Soins de contrôle comprenant une opération plastique, sans précision",règle T5 : lésion actuelle réparée → requalifier DP = la lésion ; vrai soin de contrôle → DP Z42 + DR,contrôle chir. plastique : cancer traité (reconstruction) codable
+Z430,Surveillance de trachéostomie,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z431,Surveillance de gastrostomie,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z432,Surveillance d'iléostomie,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z433,Surveillance de colostomie,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z434,Surveillance d'autres stomies de l'appareil digestif,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z435,Surveillance de cystostomie,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z436,Surveillance d'autres stomies des voies urinaires,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z437,Surveillance de vagin artificiel,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z438,Surveillance d'autres stomies,mdp en Z confirmé (règle T7) ; DR = maladie causale persistante ; guérie → Z autonome sans DR (hors RUM) ; lignes diag2 C1 à refaire,"stomie : maladie causale parfois encore présente (cancer, MICI)"
+Z441,Mise en place et ajustement d'une jambe artificielle (totale) (partielle),DR requis,prothèse externe : l'amputation/la cause se code
+Z442,Mise en place et ajustement d'un oeil artificiel,DR requis,prothèse externe : l'amputation/la cause se code
+Z443,Mise en place et ajustement d'une prothèse externe du sein,DR requis,prothèse externe : l'amputation/la cause se code
+Z448,Mise en place et ajustement d'autres appareils de prothèse externe,DR requis,prothèse externe : l'amputation/la cause se code
+Z449,Mise en place et ajustement d'un appareil de prothèse externe non précisé,DR requis,prothèse externe : l'amputation/la cause se code
+Z450,Ajustement et entretien d'un stimulateur cardiaque,"DR requis (cardiopathie ou trouble de conduction) ; T82.1 → requalifier DP=T82.1 ; Z95.0 en diag2 filtré | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",stimulateur : trouble du rythme appareillé — encore codable ?
+Z451,Ajustement et entretien d'une pompe à perfusion,DR requis,pompe à perfusion : la maladie perfusée
+Z452,Ajustement et entretien d'un dispositif d'accès vasculaire,DR requis,"accès vasculaire : la maladie justifiant l'accès (IRC, cancer…)"
+Z453,Ajustement et entretien d'une prothèse auditive implantée,"DR requis (surdité appareillée) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z4580,Ajustement et entretien d'une prothèse interne urinaire,"DR requis (uropathie active) ; Z94.0 admis en DR ; filtre amont des sans-DR et DR-symptômes | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z4581,Ajustement et entretien d'une prothèse interne génitale,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z4582,Ajustement et entretien d'une prothèse intra-oculaire,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z4583,Ajustement et entretien d'une prothèse interne des voies aériennes supérieures,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z4584,Ajustement et entretien d'une prothèse interne du système nerveux central,"DR requis ; exception documentée : R52.1x admis en DR (médecine de la douleur) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z4588,Ajustement et entretien d'autres prothèses internes,"DR requis ; Z86.70 admis en DR (dispositif cardio-vasculaire ancien) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z459,Ajustement et entretien d'une prothèse interne non précisée,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",dispositif implanté : selon le dispositif et la maladie
+Z460,Mise en place et ajustement de lunettes et verres de contact,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z461,Mise en place et ajustement d'un appareil auditif,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z462,Mise en place et ajustement d'autres appareils en rapport avec le système nerveux et les organes des sens,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z463,Mise en place et ajustement d'une prothèse dentaire,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z464,Mise en place et ajustement d'un appareil orthodontique,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z465,Mise en place et ajustement d'une iléostomie et autres dispositifs intestinaux,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z466,Mise en place et ajustement d'un appareil urinaire,"DR requis (uropathie active) ; filtre amont des R33 | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z467,Mise en place et ajustement d'un appareil orthopédique,"DR requis (extension doctrine famille Z45/Z46 — à confirmer) | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z468,Mise en place et ajustement d'autres appareils précisés,"DR requis (maladie appareillée active) ; filtre amont | T7 : maladie causale guérie → Z autonome sans DR ; acte de pose initiale → DP = la maladie (règle par dispositif, à instruire en P4)",appareillage : selon la maladie appareillée
+Z470,Soins de contrôle impliquant l'enlèvement d'une plaque et autre prothèse interne (orthopédique) de fixation,sans DR (Z autonome),contrôle orthopédique : lésion consolidée — XXI-36
+Z4780,Soins de contrôle d'appareil externe de fixation ou de traction,sans DR (Z autonome),contrôle orthopédique : lésion consolidée — XXI-36
+Z4788,Autres soins de contrôle orthopédique NCA,sans DR (Z autonome),contrôle orthopédique : lésion consolidée — XXI-36
+Z479,"Soin de contrôle orthopédique, sans précision",sans DR (Z autonome),contrôle orthopédique : lésion consolidée — XXI-36
+Z480,Surveillance des sutures et pansements chirurgicaux,sans DR (Z autonome),contrôle chirurgical : lésion traitée
+Z488,Autres soins de contrôle chirurgicaux précisés,sans DR (Z autonome),contrôle chirurgical : lésion traitée
+Z489,"Soin de contrôle chirurgical, sans précision",sans DR (Z autonome),contrôle chirurgical : lésion traitée
+Z490,Soins préparatoires en vue d'une dialyse,DR requis,"dialyse : la néphropathie, toujours présente"
+Z491,Dialyse extra-corporelle,DR requis,"dialyse : la néphropathie, toujours présente"
+Z492,Autres dialyses,DR requis,"dialyse : la néphropathie, toujours présente"
+Z4920,Séance de dialyse péritonéale automatisée [DPA],DR requis,"dialyse : la néphropathie, toujours présente"
+Z4921,Séance de dialyse péritonéale continue ambulatoire [DPCA],DR requis,"dialyse : la néphropathie, toujours présente"
+Z500,Rééducation des cardiaques,DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z501,Autres thérapies physiques,DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z502,Sevrage d'alcool,DR requis,sevrage d'alcool : la dépendance (F10.2)
+Z503,Rééducation des drogués et après abus de médicaments,DR requis,sevrage de drogues : la dépendance
+Z504,"Psychothérapie, non classée ailleurs",DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z505,Rééducation du langage,DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z506,Éducation de la vision [orthoptique],DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z507,"Ergothérapie et rééducation professionnelle, non classées ailleurs",DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z508,Soins impliquant d'autres moyens de rééducation,DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z509,"Soin impliquant une rééducation, sans précision",DR requis,"rééducation : la maladie rééduquée (AVC, cardiopathie…)"
+Z5100,Séance de préparation à une irradiation,DR requis,soins médicaux : la maladie traitée/préparée
+Z5101,Séance d'irradiation,DR requis,soins médicaux : la maladie traitée/préparée
+Z511,Séance de chimiothérapie pour tumeur,DR requis,soins médicaux : la maladie traitée/préparée
+Z512,Autres formes de chimiothérapie,DR requis,soins médicaux : la maladie traitée/préparée
+Z513,Transfusion sanguine (sans mention de diagnostic),DR requis,soins médicaux : la maladie traitée/préparée
+Z5130,Séance de transfusion de produit sanguin labile,DR requis,soins médicaux : la maladie traitée/préparée
+Z5131,Séance d'aphérèse sanguine,DR requis,soins médicaux : la maladie traitée/préparée
+Z514,"Soins préparatoires pour traitement ultérieur, non classés ailleurs",DR requis,soins médicaux : la maladie traitée/préparée
+Z515,Soins palliatifs,DR requis,soins médicaux : la maladie traitée/préparée
+Z516,Désensibilisation aux allergènes,"DR requis : maladie allergique chronique, ou Z88.x/Z91.0 en DR ; filtre amont des T78.x",désensibilisation : l'allergie est-elle une maladie à coder ?
+Z5180,Séance d'oxygénothérapie hyperbare,DR requis,soins médicaux : la maladie traitée/préparée
+Z5188,"Autres formes précisées de soins médicaux, non classées ailleurs",DR requis,soins médicaux : la maladie traitée/préparée
+Z520,Donneur de sang,sans DR (Z autonome),donneur sain (cas 9)
+Z521,Donneur de peau,sans DR (Z autonome),donneur sain (cas 9)
+Z522,Donneur d'os,sans DR (Z autonome),donneur sain (cas 9)
+Z523,Donneur de moelle osseuse,sans DR (Z autonome),donneur sain (cas 9)
+Z524,Donneur de rein,sans DR (Z autonome),donneur sain (cas 9)
+Z525,Donneur de cornée,sans DR (Z autonome),donneur sain (cas 9)
+Z526,Donneur de foie,sans DR (Z autonome),donneur sain (cas 9)
+Z527,Donneur de coeur,sans DR (Z autonome),donneur sain (cas 9)
+Z52801,Prélèvement d'ovocytes pour assistance médicale à la procréation (AMP),sans DR (Z autonome),donneur sain (cas 9)
+Z52802,Prélèvement d'ovocytes ou de tissu ovarien pour préservation de la fertilité,sans DR (Z autonome),donneur sain (cas 9)
+Z52803,Prélèvement d'ovocytes pour autoconservation,sans DR (Z autonome),donneur sain (cas 9)
+Z52804,Don d'ovocytes,sans DR (Z autonome),donneur sain (cas 9)
+Z52805,Prélèvement d'ovocytes en vue d'un diagnostic préimplantatoire (DPI),sans DR (Z autonome),donneur sain (cas 9)
+Z52806,Prélèvement de tissus ovarien,sans DR (Z autonome),donneur sain (cas 9)
+Z52808,Prélèvement d'ovocytes pour d'autres motifs précisés,sans DR (Z autonome),donneur sain (cas 9)
+Z5288,"Donneur d'autres organes et tissus, non classés ailleurs",sans DR (Z autonome),donneur sain (cas 9)
+Z529,Donneur d'organe ou de tissu non précisés,sans DR (Z autonome),donneur sain (cas 9)
+Z530,Acte non effectué en raison de contre-indication,"DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage, enrichissement futur",acte non réalisé : la maladie qui le motivait existe
+Z531,Acte non effectué par décision du sujet pour raisons de conviction et de pression sociale,"DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage, enrichissement futur",acte non réalisé : la maladie qui le motivait existe
+Z532,Acte non effectué par décision du sujet pour des raisons autres et non précisées,"DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage, enrichissement futur",acte non réalisé : la maladie qui le motivait existe
+Z538,Acte non effectué pour d'autres raisons,"DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage, enrichissement futur",acte non réalisé : la maladie qui le motivait existe
+Z539,"Acte non effectué, raison non précisée","DR obligatoire = la maladie qui motivait l'acte ; lignes sans maladie → écartées du tirage, enrichissement futur",acte non réalisé : la maladie qui le motivait existe
+Z540,Convalescence après intervention chirurgicale,DR requis,convalescence : la maladie dont on relève
+Z541,Convalescence après radiothérapie,DR requis,convalescence : la maladie dont on relève
+Z542,Convalescence après chimiothérapie,DR requis,convalescence : la maladie dont on relève
+Z544,Convalescence après traitement d'une fracture,DR requis,convalescence : la maladie dont on relève
+Z548,Convalescence après un autre traitement,DR requis,convalescence : la maladie dont on relève
+Z549,Convalescence après un traitement non précisé,DR requis,convalescence : la maladie dont on relève
+Z551,Difficultés liées à une scolarisation inexistante ou inaccessible,sans DR (Z autonome),difficulté sociale
+Z552,Difficultés liées à un échec aux examens,sans DR (Z autonome),difficulté sociale
+Z554,Difficultés liées à une mauvaise adaptation éducative et difficultés avec les enseignants et les autres élèves,sans DR (Z autonome),difficulté sociale
+Z558,Autres difficultés liées à l'éducation et l'alphabétisation,sans DR (Z autonome),difficulté sociale
+Z559,"Difficulté liée à l'éducation et l'alphabétisation, sans précision",sans DR (Z autonome),difficulté sociale
+Z560,"Difficultés liées au chômage, sans précision",sans DR (Z autonome),difficulté sociale
+Z561,Difficultés liées à un changement d'emploi,sans DR (Z autonome),difficulté sociale
+Z562,Difficultés liées à une menace de perte d'emploi,sans DR (Z autonome),difficulté sociale
+Z563,Difficultés liées à un rythme de travail pénible,sans DR (Z autonome),difficulté sociale
+Z565,Difficultés liées à une mauvaise adaptation au travail,sans DR (Z autonome),difficulté sociale
+Z566,Autres difficultés physiques et mentales liées à l'emploi,sans DR (Z autonome),difficulté sociale
+Z567,"Difficultés liées à l'emploi, autres et sans précision",sans DR (Z autonome),difficulté sociale
+Z570,Difficultés liées à l'exposition professionnelle au bruit,sans DR (Z autonome),exposition professionnelle
+Z572,Difficultés liées à l'exposition professionnelle à la poussière,sans DR (Z autonome),exposition professionnelle
+Z573,Difficultés liées à l'exposition professionnelle à d'autres polluants atmosphériques,sans DR (Z autonome),exposition professionnelle
+Z574,Difficultés liées à l'exposition professionnelle à des substances toxiques agricoles,sans DR (Z autonome),exposition professionnelle
+Z575,Difficultés liées à l'exposition professionnelle à des substances toxiques dans d'autres industries,sans DR (Z autonome),exposition professionnelle
+Z580,Difficultés liées à l'exposition au bruit,sans DR (Z autonome),environnement
+Z588,Autres difficultés liées à l'environnement physique,sans DR (Z autonome),environnement
+Z589,"Difficulté liée à l'environnement physique, sans précision",sans DR (Z autonome),environnement
+Z590,Difficultés liées au fait d'être sans abri,sans DR (Z autonome),difficulté sociale
+Z5910,Logement insalubre ou impropre à l'habitation,sans DR (Z autonome),difficulté sociale
+Z5911,Logement sans confort,sans DR (Z autonome),difficulté sociale
+Z5912,Logement inadéquat du fait de l'état de santé de la personne,sans DR (Z autonome),difficulté sociale
+Z5913,Logement en habitat temporaire ou de fortune,sans DR (Z autonome),difficulté sociale
+Z5918,"Logements inadéquats, autres et non précisés",sans DR (Z autonome),difficulté sociale
+Z592,"Difficultés liées à un désaccord avec les voisins, les locataires et le propriétaire",sans DR (Z autonome),difficulté sociale
+Z593,Difficulté liée à la vie en institution,sans DR (Z autonome),difficulté sociale
+Z594,Difficultés liées à une alimentation défectueuse,sans DR (Z autonome),difficulté sociale
+Z5960,Bénéficiaire de la CMUc,sans DR (Z autonome),difficulté sociale
+Z5961,Bénéficiaire de l'AME,sans DR (Z autonome),difficulté sociale
+Z5968,"Faibles revenus, autres et non précisés",sans DR (Z autonome),difficulté sociale
+Z5970,Absence de couverture sociale,sans DR (Z autonome),difficulté sociale
+Z5978,"Couverture sociale et secours insuffisants, autres et non précisés",sans DR (Z autonome),difficulté sociale
+Z598,Autres difficultés liées au logement et aux conditions économiques,sans DR (Z autonome),difficulté sociale
+Z599,"Difficulté liée au logement et aux conditions économiques, sans précision",sans DR (Z autonome),difficulté sociale
+Z600,Difficultés d'ajustement aux transitions entre les différentes périodes de vie,sans DR (Z autonome),difficulté sociale
+Z601,Difficultés liées à une situation parentale atypique,sans DR (Z autonome),difficulté sociale
+Z6020,Personne vivant seule à son domicile,sans DR (Z autonome),difficulté sociale
+Z6028,"Solitudes, autres et non précisées",sans DR (Z autonome),difficulté sociale
+Z6030,Difficultés liées à la langue,sans DR (Z autonome),difficulté sociale
+Z6038,"Difficultés d'acculturation, autres et non précisées",sans DR (Z autonome),difficulté sociale
+Z604,Difficultés liées à l'exclusion et au rejet sociaux,sans DR (Z autonome),difficulté sociale
+Z605,Difficultés liées au fait d'être la cible d'une discrimination et d'une persécution,sans DR (Z autonome),difficulté sociale
+Z608,Autres difficultés liées à l'environnement social,sans DR (Z autonome),difficulté sociale
+Z609,"Difficulté liée à l'environnement social, sans précision",sans DR (Z autonome),difficulté sociale
+Z610,Difficultés liées à une perte de relation affective pendant l'enfance,sans DR (Z autonome),événements enfance
+Z611,Difficultés liées au départ du foyer pendant l'enfance,sans DR (Z autonome),événements enfance
+Z612,Difficultés liées aux changements dans le tissu des relations familiales pendant l'enfance,sans DR (Z autonome),événements enfance
+Z613,Difficultés liées aux événements résultant de la perte de l'estime de soi pendant l'enfance,sans DR (Z autonome),événements enfance
+Z614,Difficultés liées à de possibles sévices sexuels infligés à un enfant par une personne de son entourage immédiat,sans DR (Z autonome),événements enfance
+Z615,Difficultés liées à de possibles sévices sexuels infligés à un enfant par une personne étrangère à son entourage immédiat,sans DR (Z autonome),événements enfance
+Z616,Difficultés liées à de possibles sévices physiques infligés à un enfant,sans DR (Z autonome),événements enfance
+Z617,Difficultés liées à une expérience personnelle terrifiante,sans DR (Z autonome),événements enfance
+Z618,Autres difficultés liées à une enfance malheureuse,sans DR (Z autonome),événements enfance
+Z619,"Difficulté liée à une enfance malheureuse, sans précision",sans DR (Z autonome),événements enfance
+Z620,Difficultés liées à une surveillance inadéquate de la part des parents,sans DR (Z autonome),éducation
+Z622,Difficultés liées à une éducation dans une institution,sans DR (Z autonome),éducation
+Z623,Difficultés liées à une hostilité envers un enfant transformé en bouc émissaire,sans DR (Z autonome),éducation
+Z624,Difficultés liées à une négligence affective,sans DR (Z autonome),éducation
+Z625,Autres difficultés liées à des négligences dans l'éducation,sans DR (Z autonome),éducation
+Z626,Difficultés liées à une pression parentale inappropriée et autres défauts de l'éducation,sans DR (Z autonome),éducation
+Z628,Autres difficultés précisées liées à l'éducation,sans DR (Z autonome),éducation
+Z630,Difficultés dans les rapports avec le conjoint ou le partenaire,sans DR (Z autonome),entourage
+Z631,Difficultés dans les rapports avec les parents et les beaux-parents,sans DR (Z autonome),entourage
+Z632,Difficultés liées à un soutien familial inadéquat,sans DR (Z autonome),entourage
+Z633,Difficultés liées à l'absence d'un des membres de la famille,sans DR (Z autonome),entourage
+Z634,Difficultés liées à la disparition et au décès d'un membre de la famille,sans DR (Z autonome),entourage
+Z635,Difficultés liées à la dislocation de la famille par séparation et divorce,sans DR (Z autonome),entourage
+Z636,"Difficultés liées au fait d'avoir un parent à charge au domicile, nécessitant des soins",sans DR (Z autonome),entourage
+Z637,Autres événements difficiles ayant une incidence sur la famille et le foyer,sans DR (Z autonome),entourage
+Z638,Autres difficultés précisées liées à l'entourage immédiat,sans DR (Z autonome),entourage
+Z639,"Difficulté liée à l'entourage immédiat, sans précision",sans DR (Z autonome),entourage
+Z640,Difficultés liées à une grossesse non désirée,sans DR (Z autonome),psychosocial
+Z643,Difficultés liées à la recherche et l'acceptation d'interventions comportementales et psychologiques connues comme dangereuses et nuisibles,sans DR (Z autonome),psychosocial
+Z651,Difficultés liées à un emprisonnement et autre incarcération,sans DR (Z autonome),psychosocial
+Z652,Difficultés liées à une libération de prison,sans DR (Z autonome),psychosocial
+Z653,Difficultés liées à d'autres situations juridiques,sans DR (Z autonome),psychosocial
+Z655,"Difficultés liées à l'exposition à une catastrophe, une guerre et autres hostilités",sans DR (Z autonome),psychosocial
+Z658,Autres difficultés précisées liées à certaines situations psychosociales,sans DR (Z autonome),psychosocial
+Z659,"Difficulté liée à des situations psychosociales, sans précision",sans DR (Z autonome),psychosocial
+Z700,Conseil relatif aux attitudes en matière de sexualité,sans DR (Z autonome),conseil sexualité
+Z701,Conseil relatif au comportement et à l'orientation du sujet en matière de sexualité,sans DR (Z autonome),conseil sexualité
+Z703,"Conseil relatif à des préoccupations associées concernant les attitudes, le comportement et l'orientation en matière de sexualité",sans DR (Z autonome),conseil sexualité
+Z708,Autres formes de conseils en matière de sexualité,sans DR (Z autonome),conseil sexualité
+Z709,"Conseil en matière de sexualité, sans précision",sans DR (Z autonome),conseil sexualité
+Z710,Personne consultant pour le compte d'un tiers,à arbitrer (non tranché),conseil : selon le motif
+Z711,Sujet inquiet de son état de santé (sans diagnostic),sans DR (Z autonome),sujet inquiet sans diagnostic : pas de maladie par définition
+Z712,Sujet consultant pour explications des résultats d'examen,quarantaine,conseil : selon le motif
+Z713,Surveillance et conseils diététiques,DR requis,conseils diététiques : l'obésité/le diabète derrière
+Z714,Conseil et surveillance pour alcoolisme,DR requis,conseil alcoolisme : la dépendance
+Z715,Conseil et surveillance pour toxicomanie et pharmacodépendance,DR requis,conseil toxicomanie : la dépendance
+Z716,Conseil pour tabagisme,DR requis,conseil tabagisme : la dépendance (F17.2)
+Z717,Conseil à propos du virus de l'immunodéficience humaine [VIH],à arbitrer (non tranché),conseil : selon le motif
+Z718,Autres conseils précisés,"mis de côté — statu quo, à investiguer au national (GHM/actes)",conseil : selon le motif
+Z720,Difficultés liées à l'usage du tabac (sans abus),sans DR (Z autonome),mode de vie
+Z721,Difficultés liées à la consommation d'alcool (sans abus),sans DR (Z autonome),mode de vie
+Z722,Difficultés liées à l'utilisation de drogues (sans abus),sans DR (Z autonome),mode de vie
+Z723,Difficultés liées au manque d'exercice physique,sans DR (Z autonome),mode de vie
+Z724,Difficulté liées au régime et habitudes alimentaires inadéquats,sans DR (Z autonome),mode de vie
+Z725,Difficulté liées au comportement sexuel à haut risque,sans DR (Z autonome),mode de vie
+Z726,Difficultés liées au jeu et pari,sans DR (Z autonome),mode de vie
+Z728,Autres difficultés liées au mode de vie,sans DR (Z autonome),mode de vie
+Z730,Surmenage,sans DR (Z autonome),orientation de vie
+Z731,Accentuation de certains traits de la personnalité,sans DR (Z autonome),orientation de vie
+Z733,"Stress, non classé ailleurs",sans DR (Z autonome),orientation de vie
+Z734,"Compétences sociales inadéquates, non classées ailleurs",sans DR (Z autonome),orientation de vie
+Z735,"Conflit sur le rôle social, non classé ailleurs",sans DR (Z autonome),orientation de vie
+Z738,Autres difficultés liées à l'orientation de son mode de vie,sans DR (Z autonome),orientation de vie
+Z739,Difficulté liée à l'orientation de son mode de vie non précisé,sans DR (Z autonome),orientation de vie
+Z740,Besoin d'assistance du fait d'une mobilité restreinte,sans DR (Z autonome),"dépendance : état fonctionnel, pas maladie en DR"
+Z741,Besoin d'assistance et de soins d'hygiène,sans DR (Z autonome),"dépendance : état fonctionnel, pas maladie en DR"
+Z742,"Besoin d'assistance à domicile, aucun autre membre du foyer n'étant capable d'assurer les soins",sans DR (Z autonome),"dépendance : état fonctionnel, pas maladie en DR"
+Z743,Besoin d'une surveillance permanente,sans DR (Z autonome),"dépendance : état fonctionnel, pas maladie en DR"
+Z748,Autres difficultés liées à une dépendance envers la personne qui donne les soins,sans DR (Z autonome),"dépendance : état fonctionnel, pas maladie en DR"
+Z749,"Difficulté liée à une dépendance envers la personne qui donne les soins, sans précision",sans DR (Z autonome),"dépendance : état fonctionnel, pas maladie en DR"
+Z750,Absence de services médicaux à domicile,sans DR (Z autonome),organisation des soins
+Z751,"Sujet attendant d'être admis ailleurs, dans un établissement adéquat",sans DR (Z autonome),organisation des soins
+Z752,Autre période d'attente pour investigation et traitement,sans DR (Z autonome),organisation des soins
+Z753,Centres médicaux non disponibles et non accessibles,sans DR (Z autonome),organisation des soins
+Z754,Autres organisations d'aide non disponibles et non accessibles,sans DR (Z autonome),organisation des soins
+Z755,Prise en charge pendant les vacances,sans DR (Z autonome),organisation des soins
+Z7588,"Autres difficultés liées aux installations médicales et autres soins de santé, non classées ailleurs",sans DR (Z autonome),organisation des soins
+Z759,"Difficulté liée aux installations médicales et autre soins de santé, sans précision",sans DR (Z autonome),organisation des soins
+Z760,Renouvellement d'une ordonnance,sans DR (Z autonome),autres recours
+Z761,Surveillance médicale et soins médicaux des enfants trouvés,sans DR (Z autonome),autres recours
+Z762,Surveillance médicale et soins médicaux d'autres nourrissons et enfants en bonne santé,sans DR (Z autonome),autres recours
+Z763,Personne en bonne santé accompagnant un sujet malade,sans DR (Z autonome),autres recours
+Z764,Autres pensionnaires d'établissements de soins,sans DR (Z autonome),autres recours
+Z765,Simulateur,sans DR (Z autonome),autres recours
+Z76800,Sujet ayant recours aux services de santé après une réunion de concertation pluridisciplinaire [RCP] ayant établi la complexité d'une infection ostéoarticulaire,sans DR (Z autonome),autres recours
+Z76850,Enfant recevant du lait provenant d'un lactarium,sans DR (Z autonome),autres recours
+Z76880,"Sujet ayant recours aux services de santé dans d'autres circonstances précisées, non classées ailleurs",sans DR (Z autonome),autres recours
+Z769,Sujet ayant recours aux services de santé dans des circonstances non précisées,sans DR (Z autonome),autres recours
+Z8000,Antécédents familiaux de tumeur maligne du tube digestif,sans DR (Z autonome),antécédent — XXI-49
+Z8001,Antécédents familiaux de tumeur maligne du système hépatobiliaire et du pancréas,sans DR (Z autonome),antécédent — XXI-49
+Z8009,"Antécédents familiaux de tumeur maligne des organes digestifs, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z801,"Antécédents familiaux de tumeur maligne de la trachée, des bronches et des poumons",sans DR (Z autonome),antécédent — XXI-49
+Z8020,Antécédents familiaux de tumeur maligne des voies aériennes supérieures et de l'oreille moyenne,sans DR (Z autonome),antécédent — XXI-49
+Z8028,Antécédents familiaux de tumeur maligne d'autres organes intrathoraciques précisés,sans DR (Z autonome),antécédent — XXI-49
+Z8029,"Antécédents familiaux de tumeur maligne des autres organes respiratoires et intrathoraciques, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z803,Antécédents familiaux de tumeur maligne du sein,sans DR (Z autonome),antécédent — XXI-49
+Z804,Antécédents familiaux de tumeur maligne des organes génitaux,sans DR (Z autonome),antécédent — XXI-49
+Z805,Antécédents familiaux de tumeur maligne des voies urinaires,sans DR (Z autonome),antécédent — XXI-49
+Z806,Antécédents familiaux de leucémie,sans DR (Z autonome),antécédent — XXI-49
+Z807,"Antécédents familiaux d'autres tumeurs des tissus lymphoïde, hématopoïétique et apparentés",sans DR (Z autonome),antécédent — XXI-49
+Z80800,Antécédents familiaux de tumeur maligne du système nerveux,sans DR (Z autonome),antécédent — XXI-49
+Z80801,Antécédents familiaux de tumeur maligne de l'oeil,sans DR (Z autonome),antécédent — XXI-49
+Z80802,Antécédents familiaux de tumeur maligne de la gorge et de la bouche,sans DR (Z autonome),antécédent — XXI-49
+Z80803,Antécédents familiaux de tumeur maligne de l'appareil musculosquelettique et du tissu conjonctif,sans DR (Z autonome),antécédent — XXI-49
+Z80804,Antécédents familiaux de tumeur maligne de la peau et des tissus souscutanés,sans DR (Z autonome),antécédent — XXI-49
+Z80805,Antécédents familiaux de tumeur maligne des glandes endocrines,sans DR (Z autonome),antécédent — XXI-49
+Z80880,Antécédents familiaux de tumeur maligne d'autres localisations,sans DR (Z autonome),antécédent — XXI-49
+Z809,"Antécédent familial de tumeur maligne, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z810,Antécédents familiaux de retard mental,sans DR (Z autonome),antécédent — XXI-49
+Z811,Antécédents familiaux d'abus d'alcool,sans DR (Z autonome),antécédent — XXI-49
+Z812,Antécédents familiaux de tabagisme,sans DR (Z autonome),antécédent — XXI-49
+Z813,Antécédents familiaux d'abus d'autres substances psycho-actives,sans DR (Z autonome),antécédent — XXI-49
+Z818,Antécédents familiaux d'autres troubles mentaux et du comportement,sans DR (Z autonome),antécédent — XXI-49
+Z820,Antécédents familiaux d'épilepsie et autres affections neurologiques,sans DR (Z autonome),antécédent — XXI-49
+Z821,Antécédents familiaux de cécité et perte de vision,sans DR (Z autonome),antécédent — XXI-49
+Z822,Antécédents familiaux de surdité et perte d'audition,sans DR (Z autonome),antécédent — XXI-49
+Z823,Antécédents familiaux d'accident cérébrovasculaire,sans DR (Z autonome),antécédent — XXI-49
+Z824,Antécédents familiaux de cardiopathies ischémiques et autres maladies de l'appareil circulatoire,sans DR (Z autonome),antécédent — XXI-49
+Z825,Antécédents familiaux d'asthme et autres maladies chroniques des voies respiratoires inférieures,sans DR (Z autonome),antécédent — XXI-49
+Z826,"Antécédents familiaux d'arthrite et autres maladies du système ostéo-articulaire, des muscles et du tissu conjonctif",sans DR (Z autonome),antécédent — XXI-49
+Z827,Antécédents familiaux de malformations congénitales et anomalies chromosomiques,sans DR (Z autonome),antécédent — XXI-49
+Z828,"Antécédents familiaux d'autres incapacités et maladies chroniques conduisant à l'invalidité, non classées ailleurs",sans DR (Z autonome),antécédent — XXI-49
+Z830,Antécédents familiaux de maladie due au virus de l'immunodéficience humaine [VIH],sans DR (Z autonome),antécédent — XXI-49
+Z831,Antécédents familiaux d'autres maladies infectieuses et parasitaires,sans DR (Z autonome),antécédent — XXI-49
+Z832,Antécédents familiaux de maladies du sang et des organes hématopoïétiques et de certains troubles du système immunitaire,sans DR (Z autonome),antécédent — XXI-49
+Z833,Antécédents familiaux de diabète sucré,sans DR (Z autonome),antécédent — XXI-49
+Z834,"Antécédents familiaux d'autres maladies endocriniennes, nutritionnelles et métaboliques",sans DR (Z autonome),antécédent — XXI-49
+Z8350,Antécédents familiaux de maladies des organes de la vue,sans DR (Z autonome),antécédent — XXI-49
+Z8351,Antécédents familiaux de maladies des organes de l'audition,sans DR (Z autonome),antécédent — XXI-49
+Z836,Antécédents familiaux de maladies de l'appareil respiratoire,sans DR (Z autonome),antécédent — XXI-49
+Z8370,Antécédents familiaux de maladies du tube digestif,sans DR (Z autonome),antécédent — XXI-49
+Z8371,Antécédents familiaux de maladies du système hépatobiliaire et du pancréas,sans DR (Z autonome),antécédent — XXI-49
+Z8379,"Antécédents familiaux de maladies de l'appareil digestif, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z840,Antécédents familiaux de maladies de la peau et du tissu cellulaire sous-cutané,sans DR (Z autonome),antécédent — XXI-49
+Z841,Antécédents familiaux de maladies rénales et de l'uretère,sans DR (Z autonome),antécédent — XXI-49
+Z8420,Antécédents familiaux d'autres maladies de l'appareil urinaire,sans DR (Z autonome),antécédent — XXI-49
+Z8421,Antécédents familiaux d'autres maladies de l'appareil génital,sans DR (Z autonome),antécédent — XXI-49
+Z8480,Antécédents familiaux de tumeur non maligne,sans DR (Z autonome),antécédent — XXI-49
+Z8488,Antécédents familiaux d'autres affections non classées ailleurs,sans DR (Z autonome),antécédent — XXI-49
+Z8500,Antécédents personnels de tumeur maligne du tube digestif,sans DR (Z autonome),antécédent — XXI-49
+Z8501,Antécédents personnels de tumeur maligne du système hépatobiliaire et du pancréas,sans DR (Z autonome),antécédent — XXI-49
+Z8502,Antécédents personnels de tumeur maligne de la rate,sans DR (Z autonome),antécédent — XXI-49
+Z8509,"Antécédents personnels de tumeur maligne des organes digestifs, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z851,"Antécédents personnels de tumeur maligne de la trachée, des bronches et des poumons",sans DR (Z autonome),antécédent — XXI-49
+Z8520,Antécédents personnels de tumeur maligne des voies aériennes supérieures et de l'oreille moyenne,sans DR (Z autonome),antécédent — XXI-49
+Z8528,Antécédents personnels de tumeur maligne d'autres organes intrathoraciques précisés,sans DR (Z autonome),antécédent — XXI-49
+Z8529,"Antécédents personnels de tumeur maligne des autres organes respiratoires et intrathoraciques, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z853,Antécédents personnels de tumeur maligne du sein,sans DR (Z autonome),antécédent — XXI-49
+Z854,Antécédents personnels de tumeur maligne des organes génitaux,sans DR (Z autonome),antécédent — XXI-49
+Z855,Antécédents personnels de tumeur maligne des voies urinaires,sans DR (Z autonome),antécédent — XXI-49
+Z856,Antécédents personnels de leucémie,sans DR (Z autonome),antécédent — XXI-49
+Z857,"Antécédents personnels d'autres tumeurs malignes des tissus lymphoïde, hématopoïétique et apparentés",sans DR (Z autonome),antécédent — XXI-49
+Z85800,Antécédents personnels de tumeur maligne du système nerveux,sans DR (Z autonome),antécédent — XXI-49
+Z85801,Antécédents personnels de tumeur maligne de l'oeil,sans DR (Z autonome),antécédent — XXI-49
+Z85802,Antécédents personnels de tumeur maligne de la gorge et de la bouche,sans DR (Z autonome),antécédent — XXI-49
+Z85803,Antécédents personnels de tumeur maligne de l'appareil musculosquelettique et du tissu conjonctif,sans DR (Z autonome),antécédent — XXI-49
+Z85804,Antécédents personnels de tumeur maligne de la peau et des tissus souscutanés,sans DR (Z autonome),antécédent — XXI-49
+Z85805,Antécédents personnels de tumeur maligne des glandes endocrines,sans DR (Z autonome),antécédent — XXI-49
+Z85880,Antécédents personnels de tumeur maligne d'autres localisations,sans DR (Z autonome),antécédent — XXI-49
+Z859,"Antécédents personnels de tumeur maligne, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z86000,Antécédents personnels de tumeur non maligne du système nerveux,sans DR (Z autonome),antécédent — XXI-49
+Z86001,Antécédents personnels de tumeur non maligne du tube digestif,sans DR (Z autonome),antécédent — XXI-49
+Z86002,Antécédents personnels de tumeur non maligne de l'appareil musculosquelettique et du tissu conjonctif,sans DR (Z autonome),antécédent — XXI-49
+Z86003,Antécédents personnels de tumeur non maligne du sein,sans DR (Z autonome),antécédent — XXI-49
+Z86004,Antécédents personnels de tumeur non maligne de la peau,sans DR (Z autonome),antécédent — XXI-49
+Z86005,Antécédents personnels de tumeur non maligne de la vessie,sans DR (Z autonome),antécédent — XXI-49
+Z86080,Antécédents personnels de tumeur non maligne d'autres localisations,sans DR (Z autonome),antécédent — XXI-49
+Z861,Antécédents personnels de maladies infectieuses et parasitaires,sans DR (Z autonome),antécédent — XXI-49
+Z862,Antécédents personnels de maladies du sang et des organes hématopoïétiques et de certains troubles du système immunitaire,sans DR (Z autonome),antécédent — XXI-49
+Z863,"Antécédents personnels de maladies endocriniennes, nutritionnelles et métaboliques",sans DR (Z autonome),antécédent — XXI-49
+Z864,Antécédents personnels d'abus de substances psycho-actives,sans DR (Z autonome),antécédent — XXI-49
+Z865,Antécédents personnels d'autres troubles mentaux et du comportement,sans DR (Z autonome),antécédent — XXI-49
+Z8660,Antécédents personnels d'accidents ischémiques cérébraux transitoires et syndromes apparentés,sans DR (Z autonome),antécédent — XXI-49
+Z8661,Antécédents personnels d'autres maladies du système nerveux,sans DR (Z autonome),antécédent — XXI-49
+Z8662,Antécédents personnels de maladies des organes de la vue,sans DR (Z autonome),antécédent — XXI-49
+Z8663,Antécédents personnels de maladies des organes de l'audition,sans DR (Z autonome),antécédent — XXI-49
+Z8670,Antécédents personnels de maladies cérébrovasculaires,sans DR (Z autonome),antécédent — XXI-49
+Z8671,Antécédents personnels de cardiopathies ischémiques et autres maladies de l'appareil circulatoire,sans DR (Z autonome),antécédent — XXI-49
+Z8700,Antécédents personnels de maladies des voies respiratoires supérieures,sans DR (Z autonome),antécédent — XXI-49
+Z8701,Antécédents personnels d'autres maladies de l'appareil respiratoire,sans DR (Z autonome),antécédent — XXI-49
+Z8709,Antécédents personnels de maladies de l'appareil respiratoire sans précision,sans DR (Z autonome),antécédent — XXI-49
+Z8710,Antécédents personnels de maladies de la bouche et des dents,sans DR (Z autonome),antécédent — XXI-49
+Z8711,Antécédents personnels de maladies du tube digestif,sans DR (Z autonome),antécédent — XXI-49
+Z8712,Antécédents personnels de maladies du système hépatobiliaire et du pancréas,sans DR (Z autonome),antécédent — XXI-49
+Z8719,Antécédents personnels de maladies de l'appareil digestif sans précision,sans DR (Z autonome),antécédent — XXI-49
+Z872,Antécédents personnels de maladies de la peau et du tissu cellulaire sous-cutané,sans DR (Z autonome),antécédent — XXI-49
+Z873,"Antécédents personnels de maladies du système ostéo-articulaire, des muscles et du tissu conjonctif",sans DR (Z autonome),antécédent — XXI-49
+Z8740,Antécédents personnels de maladies de l'appareil urinaire,sans DR (Z autonome),antécédent — XXI-49
+Z8741,Antécédents personnels de maladies de l'appareil génital,sans DR (Z autonome),antécédent — XXI-49
+Z8742,Antécédents personnels de maladies du sein,sans DR (Z autonome),antécédent — XXI-49
+Z875,"Antécédents personnels de complications de la grossesse, de l'accouchement et de la puerpéralité",sans DR (Z autonome),antécédent — XXI-49
+Z876,Antécédents personnels de certaines affections dont l'origine se situe dans la période périnatale,sans DR (Z autonome),antécédent — XXI-49
+Z877,Antécédents personnels de malformations congénitales et anomalies chromosomiques,sans DR (Z autonome),antécédent — XXI-49
+Z8780,Antécédents personnels de lésion traumatique intracrânienne,sans DR (Z autonome),antécédent — XXI-49
+Z8781,Antécédents personnels de traumatisme des membres et du bassin,sans DR (Z autonome),antécédent — XXI-49
+Z8782,Antécédents personnels de traumatismes autres et non précisés,sans DR (Z autonome),antécédent — XXI-49
+Z8783,Antécédents personnels d'intoxication,sans DR (Z autonome),antécédent — XXI-49
+Z8788,Antécédents personnels d'autres états précisés,sans DR (Z autonome),antécédent — XXI-49
+Z880,Antécédents personnels d'allergie à la pénicilline,sans DR (Z autonome),antécédent — XXI-49
+Z881,Antécédents personnels d'allergie à d'autres antibiotiques,sans DR (Z autonome),antécédent — XXI-49
+Z882,Antécédents personnels d'allergie aux sulfamides,sans DR (Z autonome),antécédent — XXI-49
+Z883,Antécédents personnels d'allergie à d'autres agents anti-infectieux,sans DR (Z autonome),antécédent — XXI-49
+Z884,Antécédents personnels d'allergie aux anesthésiques,sans DR (Z autonome),antécédent — XXI-49
+Z885,Antécédents personnels d'allergie aux narcotiques,sans DR (Z autonome),antécédent — XXI-49
+Z886,Antécédents personnels d'allergie aux analgésiques,sans DR (Z autonome),antécédent — XXI-49
+Z887,Antécédents personnels d'allergie aux sérum et vaccin,sans DR (Z autonome),antécédent — XXI-49
+Z888,Antécédents personnels d'allergie à d'autres médicaments et substances biologiques,sans DR (Z autonome),antécédent — XXI-49
+Z889,"Antécédents personnels d'allergie à un médicament et une substance biologique, sans précision",sans DR (Z autonome),antécédent — XXI-49
+Z890,"Absence acquise de doigt(s) [y compris le pouce], unilatérale",sans DR (Z autonome),absence acquise — XXI-49
+Z892,Absence acquise d'un membre supérieur au-dessus du poignet,sans DR (Z autonome),absence acquise — XXI-49
+Z894,Absence acquise de pied et cheville,sans DR (Z autonome),absence acquise — XXI-49
+Z895,"Absence acquise d'un membre inférieur, au niveau du genou ou au-dessous",sans DR (Z autonome),absence acquise — XXI-49
+Z896,"Absence acquise d'un membre inférieur, au-dessus du genou",sans DR (Z autonome),absence acquise — XXI-49
+Z897,"Absence acquise des deux membres inférieurs [tout niveau, sauf orteils seuls]",sans DR (Z autonome),absence acquise — XXI-49
+Z900,Absence acquise d'une partie de la tête et du cou,sans DR (Z autonome),absence acquise — XXI-49
+Z901,Absence acquise de sein(s),sans DR (Z autonome),absence acquise — XXI-49
+Z902,Absence acquise de poumon [partie de],sans DR (Z autonome),absence acquise — XXI-49
+Z903,Absence acquise de partie d'estomac,sans DR (Z autonome),absence acquise — XXI-49
+Z904,Absence acquise d'autres parties de l'appareil digestif,sans DR (Z autonome),absence acquise — XXI-49
+Z905,Absence acquise de rein,sans DR (Z autonome),absence acquise — XXI-49
+Z906,Absence acquise d'autres organes des voies urinaires,sans DR (Z autonome),absence acquise — XXI-49
+Z907,Absence acquise d'organe(s) génital(aux),sans DR (Z autonome),absence acquise — XXI-49
+Z908,Absence acquise d'autres organes,sans DR (Z autonome),absence acquise — XXI-49
+Z910,"Antécédents personnels d'allergie, autre qu'à des médicaments et des substances biologiques",sans DR (Z autonome),antécédent — XXI-49
+Z911,Antécédents personnels de non-observance d'un traitement médical et d'un régime,sans DR (Z autonome),antécédent — XXI-49
+Z913,Antécédents personnels de cycle veille/sommeil anormal,sans DR (Z autonome),antécédent — XXI-49
+Z914,"Antécédents personnels de traumatisme psychologique, non classé ailleurs",sans DR (Z autonome),antécédent — XXI-49
+Z9150,Antécédents personnels récents de lésions auto-infligées,sans DR (Z autonome),antécédent — XXI-49
+Z9158,"Antécédents personnels de lésions auto-infligées, autres et non précisés",sans DR (Z autonome),antécédent — XXI-49
+Z916,Antécédents personnels d'autres traumatismes physiques,sans DR (Z autonome),antécédent — XXI-49
+Z917,Antécédent personnel de mutilation sexuelle féminine,sans DR (Z autonome),antécédent — XXI-49
+Z918,"Antécédents personnels d'autres facteurs de risque précisés, non classés ailleurs",sans DR (Z autonome),antécédent — XXI-49
+Z920,Antécédents personnels de contraception,sans DR (Z autonome),antécédent — XXI-49
+Z921,Antécédents personnels d'utilisation (actuelle) à long terme d'anticoagulants,sans DR (Z autonome),antécédent — XXI-49
+Z922,Antécédents personnels d'utilisation (actuelle) à long terme d'autres médicaments,sans DR (Z autonome),antécédent — XXI-49
+Z923,Antécédents personnels d'irradiation,sans DR (Z autonome),antécédent — XXI-49
+Z924,"Antécédents personnels d'intervention chirurgicale importante, non classée ailleurs",sans DR (Z autonome),antécédent — XXI-49
+Z926,Antécédents personnels de chimiothérapie pour tumeur,sans DR (Z autonome),antécédent — XXI-49
+Z928,Antécédents personnels d'autres traitements médicaux,sans DR (Z autonome),antécédent — XXI-49
+Z930,Présence de trachéostomie,sans DR (Z autonome),stomie : statut
+Z931,Présence de gastrostomie,sans DR (Z autonome),stomie : statut
+Z932,Présence d'iléostomie,sans DR (Z autonome),stomie : statut
+Z933,Présence de colostomie,sans DR (Z autonome),stomie : statut
+Z934,Présence d'autres stomies de l'appareil digestif,sans DR (Z autonome),stomie : statut
+Z935,Présence de cystostomie,sans DR (Z autonome),stomie : statut
+Z936,Présence d'autres stomies de l'appareil urinaire,sans DR (Z autonome),stomie : statut
+Z938,Autres stomies,sans DR (Z autonome),stomie : statut
+Z940,Présence de greffe de rein,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z941,Présence de greffe du coeur,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z942,Présence de greffe de poumon,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z943,Greffe de coeur et poumon,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z944,Présence de greffe de foie,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z945,Présence de greffe de peau,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z946,Présence de greffe d'os,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z947,Présence de greffe de cornée,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z94800,Présence d'autogreffe de cellules souches hématopoïétiques,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z94802,"Allogreffe de cellules souches hématopoïétiques, greffon de moelle osseuse, de cellules souches périphériques ou d'unité de sang placentaire de donneur apparenté","Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z94803,"Allogreffe de cellules souches hématopoïétiques, greffon de moelle osseuse ou de cellules souches périphériques de donneur non apparenté","Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z94804,"Allogreffe de cellules souches hématopoïétiques, greffon d'unité de sang placentaire de donneur non apparenté","Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z94809,"Allogreffe de cellules souches hématopoïétiques, autres et sans précision","Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z9481,Présence de greffe de pancréas,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z9482,Présence de greffe d'intestin,"Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z9488,"Présence de greffe d'organes et de tissus, autres","Z94 s'impose en DP (guide 1.3.1, règle S2) ; Z autonome admis (surveillance négative) ; DR = maladie d'origine si elle persiste ; doubles Z (Z09.x/Z51.2 × Z94) → requalifier DP=Z94",greffé : maladie initiale guérie par la greffe ?
+Z950,Présence d'un stimulateur cardiaque,sans DR (Z autonome),implant : statut
+Z951,Présence d'un pontage aorto-coronaire,sans DR (Z autonome),implant : statut
+Z952,Présence de prothèse d'une valvule cardiaque,sans DR (Z autonome),implant : statut
+Z953,Présence d'une valvule cardiaque xénogénique,sans DR (Z autonome),implant : statut
+Z954,Présence d'une autre valvule cardiaque de remplacement,sans DR (Z autonome),implant : statut
+Z955,Présence d'implant et de greffe vasculaires coronaires,sans DR (Z autonome),implant : statut
+Z9580,Présence d'une endoprothèse vasculaire périphérique,sans DR (Z autonome),implant : statut
+Z9588,Présence d'autres implants et greffes cardiaques et vasculaires NCA,sans DR (Z autonome),implant : statut
+Z959,"Présence d'implant et de greffe cardiaques et vasculaires, sans précision",sans DR (Z autonome),implant : statut
+Z960,Présence d'implants urogénitaux,sans DR (Z autonome),implant : statut
+Z961,Présence d'implants intra-oculaires de cristallin,sans DR (Z autonome),implant : statut
+Z962,Présence d'implants otologiques et audiologiques,sans DR (Z autonome),implant : statut
+Z964,Présence d'implants endocriniens,sans DR (Z autonome),implant : statut
+Z965,Présence d'implants maxillaires et sur racines dentaires,sans DR (Z autonome),implant : statut
+Z966,Présence d'implants d'articulations orthopédiques,sans DR (Z autonome),implant : statut
+Z967,Présence d'autres implants osseux et tendineux,sans DR (Z autonome),implant : statut
+Z968,Présence d'autres implants fonctionnels précisés,sans DR (Z autonome),implant : statut
+Z972,Présence d'une prothèse dentaire (complète) (partielle),sans DR (Z autonome),appareillage : statut
+Z975,Présence d'un dispositif contraceptif (intra-utérin) [stérilet],sans DR (Z autonome),appareillage : statut
+Z978,Présence d'autres appareils précisés,sans DR (Z autonome),appareillage : statut
+Z980,Présence de dérivation intestinale et anastomose,sans DR (Z autonome),état post-chirurgical : statut
+Z981,Présence d'arthrodèse,sans DR (Z autonome),état post-chirurgical : statut
+Z982,Présence d'un appareil de drainage du liquide céphalo-rachidien,sans DR (Z autonome),état post-chirurgical : statut
+Z988,Autres états post-chirurgicaux précisés,sans DR (Z autonome),état post-chirurgical : statut
+Z990,Dépendance envers un aspirateur,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z991,Dépendance envers un respirateur,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z991+0,Dépendance envers un respirateur : ventilation par trachéostomie,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z991+1,Dépendance envers un respirateur : ventilation par masque nasal,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z991+8,Dépendance envers un respirateur : ventilation par un autre moyen,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z992,Dépendance envers une dialyse rénale,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z992+0,Dépendance envers une hémodialyse (rénale),quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z992+1,Dépendance envers une dialyse péritonéale,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z992+8,"Dépendance envers une dialyse rénale, autre",quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z993,Dépendance envers un fauteuil roulant,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z994,Dépendance envers un coeur artificiel,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z998,Dépendance envers d'autres machines et appareils auxiliaires,quarantaine,dépendance machine : la maladie causale (IRespC…) codable
+Z999,"Dépendance envers une machine et un appareil auxiliaire, sans précision",quarantaine,dépendance machine : la maladie causale (IRespC…) codable

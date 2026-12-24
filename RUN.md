@@ -284,6 +284,29 @@ Toujours commencer par son chunk `session` (empreinte de version, dernier commit
 
 ## Règles de cache
 
+- **Doctrine des codes Z (`referentiels/z_sans_dr.csv` et ses trois listes, journal §29).** La règle `mdp` / `diag2` est
+  appliquée dans `prep_data` : tout ce qui en dérive en dépend. La signature de la doctrine (version déclarée dans
+  `config.R` + empreinte du contenu des quatre CSV) est la clé `doctrine_z` des QUATRE magasins partagés ; un CSV modifié,
+  ou une version incrémentée, les met tous en écart. Les séjours écartés par la règle ne sont jamais dans les magasins :
+  ils sont comptés au méta d'extraction (`00_partiels/_meta.yaml`, champ `regle_z` par année ; `10_references/_meta.yaml`,
+  champ `regle_z`), par motif × code DP, triés par volume — la liste de travail du médecin DIM. Méta interne, sans seuil :
+  **si ce tableau sort un jour de la plateforme, les effectifs < 11 doivent être masqués.**
+
+  **Coût de bascule (à payer une fois, à la première session après ce chantier, puis à chaque nouvelle version d'un
+  des quatre CSV).** Les quatre magasins sont refusés par leur garde (clé `doctrine_z` absente ou différente) :
+  1. `FORCER_PARTIELS <- TRUE` : ré-extraction de TOUS les partiels (l'étape la plus longue du pipeline : une itération
+     par année × catégorie d'établissement) ;
+  2. `FORCER_REFS <- TRUE` : toutes les références fabriquées, dont la nouvelle `ref_z_autonomes` et les deux
+     photographies admin (colonnes `requalif`, `das_obligatoire`) ; `ref_codes_kit` (importée) n'est pas touchée ;
+  3. `FORCER_CATALOGUE <- TRUE` puis `etape_repartitionner_catalogue()` (une part de plus : `part_0.parquet`, les
+     profils sans `diag2`) ; `FORCER_COURTS <- TRUE` (tirable courts) ;
+  4. les campagnes déjà livrées (C1…) et le registre ne sont PAS modifiés. Mais les profils dont le `diag2` était un
+     code Z sous l'ancienne règle n'existent plus au catalogue (leur `id_profil` reste au registre, sans descendance) :
+     les campagnes suivantes les voient comme des profils nouveaux — sans diag2 pour un Z autonome, sous leur maladie
+     pour un requalifié. Les recettes d'identifiants (`id_v1`, `id_courts_v1`) ne changent pas.
+  5. Pour l'aval : `diag2` devient NULLABLE (méta du livrable, `contrat_diag2`) et le livrable gagne deux colonnes
+     (`requalif` : traçabilité, jamais dans un prompt de génération ; `das_obligatoire`).
+
 - Magasins partagés (`00_partiels/`, `10_references/`, `20_catalogue/`, `30_courts/`) : `_meta.yaml` vérifié
   à chaque chargement ; écart ⇒ stop nommant les clés, le drapeau `FORCER_*` (régénération : il sert TOUS
   les profils) et la soupape `CHEMINS_SURCHARGES`.

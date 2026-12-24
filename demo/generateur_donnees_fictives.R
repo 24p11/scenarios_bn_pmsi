@@ -76,13 +76,54 @@ generer_donnees_fictives <- function(db_file, n_sejours = 4000L, annees = c(17L,
   invisible(DBI::dbAppendTable(conn0, tbl_fx("um"), as.data.frame(tibble::tibble(
     ident = IDENT_FUSION, rum = 1L, finessgeo = "750100042", type_hospum_1 = "C", type_rum_1 = "10"))))
   invisible(DBI::dbAppendTable(conn0, tbl_fx("diag"), as.data.frame(tibble::tibble(ident = IDENT_FUSION, rum = 1L, diag = "I48", typ_diag = 5L))))
+  # Fixtures « règle mdp / diag2 — référentiel Z sans DR » (journal §29, complément point 4) : au moins un cas de CHAQUE branche
+  # de la règle, sur le dernier millésime et un GHM dédié (23M201), ajoutés APRÈS les tirages aléatoires et sans en consommer
+  # (aucun sample() ici) : les séjours aléatoires de la base restent identiques, octet pour octet. Cas GARDÉS : 4 séjours longs
+  # (durée 5, 4 DAS identiques) + 4 courts (durée 1, 2 DAS) chacun, pour franchir SEUIL_PIVOT et traverser la chaîne jusqu'au
+  # livrable ; cas ÉCARTÉS : 2 séjours longs chacun (comptés par motif à l'extraction, jamais au catalogue) ; mesure Q-a : 1 séjour.
+  etat_alea <- get(".Random.seed", envir = globalenv())   # l'état du générateur aléatoire est restauré après ce bloc : les tirages qui suivent (niveaux des DAS) restent ceux d'avant le chantier
+  FIXTURES_Z <- tibble::tribble(
+    ~cas,                     ~dp,    ~dr,    ~garde,
+    "sans_dr_autonome",       "Z431", NA,     TRUE,    # SANS_DR, DR vide            -> Z autonome (mdp = Z431, diag2 vide)
+    "sans_dr_avec_maladie",   "Z940", "N185", TRUE,    # SANS_DR, DR maladie         -> conforme (mdp = Z940, diag2 = N185)
+    "requalif_z03",           "Z038", "K359", TRUE,    # REQUALIFIER, DR maladie     -> la maladie prend le DP, requalif = Z038
+    "requalif_z35",           "Z350", "O244", TRUE,    # REQUALIFIER Z35             -> idem + Z350 en DAS obligatoire
+    "requalif_z03_autonome",  "Z038", NA,     TRUE,    # REQUALIFIER Z03, DR vide    -> Z autonome (« suspicion infirmée »)
+    "double_z_admis",         "Z421", "Z853", TRUE,    # double Z, DR dans la liste  -> conforme (mdp = Z421, diag2 = Z853)
+    "double_z_s2",            "Z090", "Z940", TRUE,    # double Z, Z09 × Z94         -> requalifié : le Z94 prend le mdp, diag2 vide
+    "dr_requis_absent",       "Z511", NA,     FALSE,   # DR_REQUIS, DR vide          -> écarté
+    "dr_requis_symptome",     "Z511", "R53",  FALSE,   # DR_REQUIS, DR symptôme      -> écarté
+    "requalif_z35_sans_dr",   "Z350", NA,     FALSE,   # REQUALIFIER hors Z03 / Z04  -> écarté
+    "double_z_ecarte",        "Z511", "Z512", FALSE,   # double Z non admis          -> écarté
+    "quarantaine",            "Z712", NA,     FALSE,   # QUARANTAINE                 -> écarté
+    "a_arbitrer",             "Z450", "I495", FALSE,   # verdict ambigu non mappé    -> écarté
+    "hors_referentiel",       "Z370", NA,     FALSE,   # Z absent du référentiel     -> écarté
+    "dr_hors_champ",          "Z511", "W19",  FALSE,   # DR ni maladie ni symptôme ni Z -> écarté
+    "dp_hors_z_dr_perdu",     "J449", "I10",  NA)      # DP hors Z à DR rempli       -> conforme, DR perdu (mesure Q-a) : 1 séjour
+  DAS_FIXTURES_Z <- c("E785", "J449", "N189", "F172")
+  fz <- purrr::pmap(FIXTURES_Z, function(cas, dp, dr, garde){
+    durees <- if(is.na(garde)) 5 else if(garde) c(rep(5, 4), rep(1, 4)) else c(5, 5)
+    tibble::tibble(cas = cas, dp = dp, dr = dr, duree = durees)
+  }) |> purrr::list_rbind()
+  fz$ident <- 99200 + seq_len(nrow(fz)) + an_fx * 100000; fz$anonyme <- 999200L + seq_len(nrow(fz)); fz$nbda <- ifelse(fz$duree >= 3, 4L, 2L)
+  IDENT_Z <- split(fz$ident, factor(fz$cas, unique(fz$cas)))
+  invisible(DBI::dbAppendTable(conn0, tbl_fx("fixe"), as.data.frame(tibble::tibble(
+    anonyme = fz$anonyme, ident = fz$ident, dp = fz$dp, dr = fz$dr, age = 45, sexe = "2",
+    provenance = "8", modesortie = "8", destination = "1", duree = fz$duree, rumdudp = 1L, nbda = fz$nbda, ghm2 = "23M201",
+    passage_urg = "0", nbrum = 1L, raac = "0"))))
+  invisible(DBI::dbAppendTable(conn0, tbl_fx("um"), as.data.frame(tibble::tibble(
+    ident = fz$ident, rum = 1L, finessgeo = "750100042", type_hospum_1 = "C", type_rum_1 = "10"))))
+  invisible(DBI::dbAppendTable(conn0, tbl_fx("diag"), as.data.frame(tibble::tibble(
+    ident = rep(fz$ident, fz$nbda), rum = 1L, diag = unlist(lapply(fz$nbda, function(k) DAS_FIXTURES_Z[seq_len(k)])), typ_diag = 5L))))
+  invisible(DBI::dbAppendTable(conn0, tbl_fx("rgp"), as.data.frame(tibble::tibble(ident = fz$ident, ghmv2023 = "23M201", ghmv2021 = "23M201"))))
+  assign(".Random.seed", etat_alea, envir = globalenv())
   DBI::dbWriteTable(conn0, "nomgen.finessgeo", data.frame(finessgeo = c("750100042","750100075","920100013"), categ_pmsi = c("CHR/U","CHR/U","CH")), overwrite = TRUE)
   DBI::dbWriteTable(conn0, "prd_vue_nompmsi.mco_diag_niveau",
                     data.frame(code = pool_das, v2021 = as.character(sample(1:4, length(pool_das), TRUE)), v2023 = as.character(sample(1:4, length(pool_das), TRUE)), v2025 = as.character(sample(1:4, length(pool_das), TRUE))), overwrite = TRUE)
   DBI::dbWriteTable(conn0, "prd_vue_nompmsi.all_cim10_caract_patient",
                     data.frame(code = pool_das, type_liste = ifelse(pool_das %in% chroniques, "Patho_chro", "Aigu"), caract = "x"), overwrite = TRUE)
   invisible(list(db_file = db_file, n_sejours = N, annees = annees, graine = graine, pool_das = pool_das, pool_ghm = pool_ghm, pool_dp = pool_dp,
-                 IDENT_B110 = IDENT_B110, IDENT_FUSION = IDENT_FUSION))
+                 IDENT_B110 = IDENT_B110, IDENT_FUSION = IDENT_FUSION, IDENT_Z = IDENT_Z, FIXTURES_Z = FIXTURES_Z))
 }
 
 ###############################################################################
@@ -131,7 +172,9 @@ generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre", "co
     "E669", paste0("E669", 0:9), paste0("E660", 0:9),                                                                                    # obésité : famille E669 et ses cibles E660x
     paste0("E10", 2:9), paste0("E11", 2:9, "0"), paste0("E11", 2:9, "8"),                                                               # diabète : codes rétro-codés des néo-codes
     "I119","I120","I129","I131","I132","I139","I150","I151","I152","I158","I159",                                                       # HTA « autres »
-    "H360","G632","I792","M142","I5000","M1990", as.character(codes_plus))))                                                                                       # astérisques du diabète (stubs), fils codables
+    "H360","G632","I792","M142","I5000","M1990",
+    "Z431","Z940","Z038","Z350","Z421","Z090","N185","K359","O244","Z853",                                                              # fixtures de la règle mdp / diag2 (§29) : mdp en Z, diag2 et DAS obligatoire des cas gardés
+    as.character(codes_plus))))                                                                                       # astérisques du diabète (stubs), fils codables
   k <- data.frame(code_atih = codes, code = ifelse(nchar(codes) > 3, paste0(substr(codes, 1, 3), ".", substring(codes, 4)), codes), libelle = paste("Libellé fictif", codes),
                   codable_mco = TRUE, statut_mco = "codable", interdit_dp = FALSE, interdit_dr = FALSE, interdit_das = FALSE, stringsAsFactors = FALSE)
   if(!variante %in% c("neutre", "diabete")){
