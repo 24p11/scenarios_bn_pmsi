@@ -1159,7 +1159,8 @@ charger_typologie <- function(chemin){
 # Traduction fidèle du STREAM (with_typologie, polars) en case_when ; ORDRE = précédence : séjours
 # complexes (CMD 27 CAR-T / transplantations, CMD 22 brûlés) ; obstétrique (IVG 14Z08Z, IMG/FC,
 # accouchement normal, ACC_PATHO & sévérité hors A/T) ; néonat (BB_NORMAL, BB_MED, BB_CHIR,
-# AUTRE_NEONAT) ; séances CMD 28 (polysomno Z04801, chimio Z511 & adulte, simples) ; médecine M/Z
+# AUTRE_NEONAT) ; séances CMD 28 (polysomno Z04801, chimio Z511 & adulte, simples — code Z lu dans mdp quand il porte un code, dans
+# diag2 sinon : Q145 actée, §30) ; médecine M/Z
 # (HDJ si HP, puis duree >= 3 / < 3) ; chirurgie C / interventionnel K (même borne) ; sinon "Autre".
 # racine = substr(ghm2, 1, 5) (identique à la colonne racine de prep_data). col_age : numérique
 # (agean >= 18) ou classe "ge_18"/"lt_18" (pivot age des longs). Catalogue longs : duree_defaut = 3
@@ -1173,6 +1174,12 @@ typologie_sejour <- function(df, typo, col_age = "age", col_duree = "duree", col
   duree <- if(col_duree %in% names(df)) as.numeric(df[[col_duree]]) else rep(as.numeric(duree_defaut), nrow(df))
   hdj <- if(col_mode %in% names(df)) as.character(df[[col_mode]]) == "HP" else rep(FALSE, nrow(df))
   dp <- as.character(df$diag2)
+  # Q145 ACTÉE (arbitrage du 2026-12-25, journal §30) : les règles qui VISENT UN CODE Z (séance polysomno Z04801, séance de chimiothérapie
+  # Z511) lisent le mdp quand il PORTE UN CODE (nouvelle génération : le Z d'un séjour à DP en Z est dans mdp — posé à la sélection pour un
+  # Z autonome : mdp_pose —, et diag2 porte la maladie ou est vide), et diag2 sinon (mdp absent, vide ou 'DP' : ancienne génération, où le Z
+  # d'un séjour sans DR était dans diag2). Les autres règles ne lisent pas le DP : inchangées.
+  code_z <- dp
+  for(cc in intersect(c("mdp_pose", "mdp"), names(df))){ m <- as.character(df[[cc]]); porte <- !is.na(m) & nzchar(m) & m != MDP_SANS_CODE; code_z[porte] <- m[porte] }
   dpec <- dplyr::case_when(
     # --- Séjours complexes (CMD 27, 22)
     racine %in% typo$RACINES_GREFFES_CART ~ "Greffes de moelle, CAR-T Cells",
@@ -1189,8 +1196,8 @@ typologie_sejour <- function(df, typo, col_age = "age", col_duree = "duree", col
     racine %in% typo$RACINES_BB_CHIR ~ "Bébé néonat chir",
     racine %in% typo$RACINES_AUTRE_NEONAT ~ "Autre néonat",
     # --- Médecine : séances (les spécifiques avant le tout-venant CMD 28)
-    cmd == "28" & dp == "Z04801" ~ "Séance polysomno",
-    cmd == "28" & dp == "Z511" & adulte ~ "Séance chimiothérapie simple adulte",
+    cmd == "28" & code_z %in% "Z04801" ~ "Séance polysomno",
+    cmd == "28" & code_z %in% "Z511" & adulte ~ "Séance chimiothérapie simple adulte",
     cmd == "28" ~ "Séances simples",
     # --- Médecine hors séances (HDJ d'abord, puis durée ; 3 nuits et plus => « > 3 nuits »)
     hdj & type_ghm %in% c("M", "Z") ~ "HDJ médecine adultes",
@@ -1768,7 +1775,9 @@ NOTE_TYPE_UNITE <- paste0("type_unite : provenance PAR BRANCHE — longs : pivot
 NOTE_DIAG2_NULLABLE <- paste0("diag2 NULLABLE (changement de contrat, journal §29) : un scénario « Z autonome » n'a pas de pathologie principale — diag2 est VIDE et mdp porte le code Z du motif de ",
                               "prise en charge, seul à rédiger ; mdp = 'DP' signifie que le motif EST le diagnostic principal (diag2) ; mdp = un code Z avec diag2 rempli : prise en charge Z d'une maladie ",
                               "(ex. Z511 + cancer) ; requalif : vide, ou le code Z d'origine d'un séjour requalifié (la maladie a pris le DP, ou le Z94 a pris le mdp d'une surveillance Z08 / Z09) ; ",
-                              "das_obligatoire : vide, ou le(s) code(s) imposé(s) en DAS (Z35.x d'une obstétrique requalifiée), déjà ajouté(s) à diagnostic_associes ; lettre = '0' quand diag2 est vide")
+                              "das_obligatoire : vide, ou le(s) code(s) imposé(s) en DAS (Z35.x d'une obstétrique requalifiée), déjà ajouté(s) à diagnostic_associes ; lettre = '0' quand diag2 est vide ; ",
+                              "IDENTIFIANTS des Z autonomes (Q140 actée) : les codes Z d'une même strate partagent UN id_profil (recettes inchangées, diag2 vide) et un recyclage commun au registre — ",
+                              "le code Z se lit dans mdp, PAS dans l'identifiant ; hash_das inclut le Z (deux Z d'une même strate ne se confondent jamais)")
 FAMILLES_COLONNES <- list(
   identite_livrable = c("branche", "population", "campagne"),
   profil_clinique   = c("sexe", "age", "cage", "cage2"),
@@ -1776,12 +1785,12 @@ FAMILLES_COLONNES <- list(
   diagnostics       = c("diag2", "graine", "diagnostic_associes", "nb_das", "diabete", "diabete_scenario", "hta", "hta_scenario"),
   habillage_admin   = c("mode_entree", "mode_sortie", "mdp", "das_obligatoire", "repli_admin"),   # + das_obligatoire (§29, Q2 actée) : mécanique générique, tirée avec la tenue
   typologie         = c("lettre", "DPEC", "TPEC"),
-  tracabilite       = c("id_profil", "id_scenario", "hash_das", "variante", "origine_profil", "id_selection", "variante_debut", "requalif"),   # + requalif (§29, Q2 actée) : traçabilité / audit, JAMAIS dans un prompt de génération
-  audit             = c("poids", "source_ref", "nb_cible", "nb_variantes_demandees", "hash_exclus"))
+  tracabilite       = c("id_profil", "id_scenario", "hash_das", "variante", "origine_profil", "id_selection", "variante_debut"),
+  audit             = c("poids", "source_ref", "nb_cible", "nb_variantes_demandees", "hash_exclus", "requalif"))   # + requalif (§29 ; Q141 ACTÉE le 2026-12-25, §30 : famille AUDIT — provenance de fabrication, JAMAIS dans un prompt de génération)
 # §29 (Q2 actée, arbitrage du 2026-12-24) : notes des deux colonnes nouvelles, écrites au méta du livrable (notes_colonnes).
 NOTES_COLONNES_REGLE_Z <- list(
-  requalif = "requalif : code Z d'ORIGINE d'un séjour requalifié par la règle mdp / diag2 (le DP codé était ce Z ; la maladie a pris le DP). Colonne de TRAÇABILITÉ / AUDIT, tirée avec la tenue d'habillage au poids réel : JAMAIS dans un prompt de génération (elle décrit le codage d'origine, pas le séjour à rédiger). Vide sinon.",
-  das_obligatoire = "das_obligatoire : mécanique générique — code(s) (séparés par une espace) que la tenue d'habillage IMPOSE dans les DAS du scénario (aujourd'hui : le Z35.x d'une obstétrique requalifiée). Tirée avec la tenue au poids réel ; chaque code est ajouté à diagnostic_associes à l'habillage s'il n'y est pas (nb_das recalculé, hash_das inchangé : empreinte du jeu TIRÉ). Contrôle du livrable : tout das_obligatoire figure dans diagnostic_associes. Vide sinon.")
+  requalif = "requalif : code Z d'ORIGINE d'un séjour requalifié par la règle mdp / diag2 (le DP codé était ce Z ; la maladie a pris le DP). Colonne d'AUDIT (provenance de fabrication ; Q141 actée), tirée avec la tenue d'habillage au poids réel : JAMAIS dans un prompt de génération (elle décrit le codage d'origine, pas le séjour à rédiger). Vide sinon.",
+  das_obligatoire = "das_obligatoire : mécanique générique — code(s) (séparés par une espace) que la tenue d'habillage IMPOSE dans les DAS du scénario (aujourd'hui : le Z35.x d'une obstétrique requalifiée). Tirée avec la tenue au poids réel ; chaque code est ajouté à diagnostic_associes à l'habillage s'il n'y est pas (nb_das recalculé, hash_das inchangé : empreinte du jeu TIRÉ). Le code est validé contre le kit AVANT ajout (Q142 actée) : non admis en DAS, il est replié vers son ancêtre codable — la colonne porte alors le code RÉELLEMENT imposé, le code d'origine restant dans requalif ; sans ancêtre codable, rien n'est ajouté (compté) et la colonne est vide. Contrôle du livrable : tout das_obligatoire figure dans diagnostic_associes. Vide sinon.")
 # Contrôle du livrable (Q2) : lignes portant un das_obligatoire, et lignes où l'un de ses codes MANQUE dans diagnostic_associes.
 controle_das_obligatoire <- function(df, col_das = "diagnostic_associes", col_obl = "das_obligatoire"){
   if(!all(c(col_das, col_obl) %in% names(df)) || nrow(df) == 0) return(list(lignes = 0L, manquants = 0L))
@@ -1977,9 +1986,10 @@ NIVEAUX_REPLI_ADMIN <- list(c("mode_hospit", "sexe", "age", "cage", "ghm2", "dia
 # aucun suffixe à N = 1 — le registre compte les jeux de DAS, les tenues admin sont un raffinement en dessous).
 # Photographie sans colonne n -> stop (magasin à régénérer).
 # §29 : das_obligatoires = TRUE -> après l'habillage, les codes de das_obligatoire (Z35.x d'une obstétrique requalifiée) absents
-# de diagnostic_associes y sont ajoutés (appliquer_das_obligatoire ; hash_das inchangé : « hash au tiré »). FALSE au re-habillage
+# de diagnostic_associes y sont ajoutés (appliquer_das_obligatoire ; hash_das inchangé : « hash au tiré » ; ik = le kit : code validé
+# AVANT ajout, replié vers l'ancêtre codable s'il n'est pas admis en DAS, non ajouté et compté sans ancêtre — Q142 actée). FALSE au re-habillage
 # d'un corpus ADOPTÉ (ses DAS ne sont jamais touchés par l'habillage).
-habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_apport = c(COLS_ADMIN, "duree"), nb_variantes = NA, nb_repli = NULL, etiquette = "longs", suffixer_id = FALSE, das_obligatoires = TRUE){
+habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_apport = c(COLS_ADMIN, "duree"), nb_variantes = NA, nb_repli = NULL, etiquette = "longs", suffixer_id = FALSE, das_obligatoires = TRUE, ik = NULL){
   d <- tibble::as_tibble(d); v <- tibble::as_tibble(v_admin)
   if(is.null(nb_repli)) nb_repli <- if(is.na(nb_variantes)) 1L else as.integer(nb_variantes)
   if(!"n" %in% names(v)) stop("habiller_admin (" %+% etiquette %+% ") : la photographie admin ne porte pas d'effectifs (colonne n) : magasin 10_references antérieur au micro-lot « v_admin : périmètre de durée + pondération » — régénérer avec FORCER_REFS <- TRUE.", call. = FALSE)
@@ -2029,7 +2039,7 @@ habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_appor
     res$id_scenario <- ifelse(k > 1, paste0(res$id_scenario, "-a", k), res$id_scenario)
   }
   res$.rid <- NULL; res$.mdp_pose <- NULL; res$mdp_pose <- NULL   # le mdp posé est désormais dans mdp (tenue filtrée sur lui)
-  if(isTRUE(das_obligatoires)) res <- appliquer_das_obligatoire(res)$df
+  if(isTRUE(das_obligatoires)){ ro <- appliquer_das_obligatoire(res, ik); res <- ro$df; if(ro$n_hors_kit > 0) cat(texte_das_obligatoire_kit(ro, etiquette), "\n", sep = "") }   # Q142 actée : validé contre le kit AVANT ajout (ik), compté
   res
 }
 # id_scenario sans le suffixe de tenue admin (-aN) : le jeu de DAS, tel qu'inscrit au registre
@@ -2673,24 +2683,40 @@ signature_doctrine_z <- function(doctrine) paste(vapply(REFERENTIELS_DOCTRINE_Z,
 # DAS OBLIGATOIRES (mécanisme générique ; aujourd'hui : le Z35.x d'une obstétrique requalifiée) : après l'habillage, chaque code de
 # das_obligatoire (séparés par une espace) absent de diagnostic_associes y est AJOUTÉ (en queue), nb_das recalculé. Doctrine
 # « livrable au kit, hash au tiré » (§28) : hash_das — l'empreinte du jeu de DAS TIRÉ, inscrite au registre — n'est pas recalculé.
-# ik (kit) fourni : un code obligatoire non admis en DAS au kit n'est pas ajouté (compté). Retourne list(df, n_lignes, n_ajouts,
-# n_deja_presents, n_hors_kit, codes).
+# Q142 ACTÉE (arbitrage du 2026-12-25, journal §30) — ik (kit) fourni : le code se valide contre le kit AVANT ajout ; non admis en DAS
+# (absent, non codable ou interdit en DAS) -> REPLI vers l'ancêtre codable le plus proche (ancetre_codable_kit, la règle du §28) : c'est
+# l'ancêtre qui est imposé (ajouté s'il n'y est pas déjà) et la colonne das_obligatoire porte désormais le code RÉELLEMENT imposé (le
+# contrôle du livrable « tout das_obligatoire figure dans les DAS » reste vrai ; le code d'origine reste lisible dans requalif) ; SANS
+# ancêtre codable -> rien n'est ajouté, la ligne est COMPTÉE (n_sans_repli) et son das_obligatoire vidé. Sans kit (ik NULL) : ajout tel quel.
+# Retourne list(df, n_lignes, n_ajouts, n_deja_presents, n_hors_kit (codes non admis), n_replies, n_sans_repli, codes (ajoutés), replis
+# (tibble code, repli, n)).
 appliquer_das_obligatoire <- function(df, ik = NULL, col_das = "diagnostic_associes", col_obl = "das_obligatoire"){
-  res <- list(df = df, n_lignes = 0L, n_ajouts = 0L, n_deja_presents = 0L, n_hors_kit = 0L, codes = stats::setNames(integer(0), character(0)))
+  res <- list(df = df, n_lignes = 0L, n_ajouts = 0L, n_deja_presents = 0L, n_hors_kit = 0L, n_replies = 0L, n_sans_repli = 0L, codes = stats::setNames(integer(0), character(0)),
+              replis = tibble::tibble(code = character(0), repli = character(0), n = integer(0)))
   if(!col_obl %in% names(df) || !col_das %in% names(df) || nrow(df) == 0) return(res)
   i <- which(!is.na(df[[col_obl]]) & nzchar(trimws(as.character(df[[col_obl]])))); if(length(i) == 0) return(res)
-  das <- split_das(df[[col_das]][i]); obl <- split_das(df[[col_obl]][i]); aj <- character(0)
+  das <- split_das(df[[col_das]][i]); obl <- split_das(df[[col_obl]][i]); aj <- character(0); hk_code <- character(0); hk_repli <- character(0)
   for(j in seq_along(i)){
-    d <- nettoyer_tokens_das(das[[j]]); o <- unique(nettoyer_tokens_das(obl[[j]]))
-    deja <- o %in% d; hk <- !deja & !(if(is.null(ik)) rep(TRUE, length(o)) else das_admis_kit(o, ik))
-    res$n_deja_presents <- res$n_deja_presents + sum(deja); res$n_hors_kit <- res$n_hors_kit + sum(hk)
-    plus <- o[!deja & !hk]; aj <- c(aj, plus)
+    d <- nettoyer_tokens_das(das[[j]]); o <- unique(nettoyer_tokens_das(obl[[j]])); impose <- o
+    if(!is.null(ik) && length(o)){
+      hk <- !das_admis_kit(o, ik)
+      if(any(hk)){ anc <- ancetre_codable_kit(o[hk], ik); hk_code <- c(hk_code, o[hk]); hk_repli <- c(hk_repli, anc); impose[hk] <- anc; impose <- unique(impose[!is.na(impose)])
+        df[[col_obl]][i[j]] <- if(length(impose)) paste(impose, collapse = " ") else NA_character_ }
+    }
+    deja <- impose %in% d; res$n_deja_presents <- res$n_deja_presents + sum(deja)
+    plus <- impose[!deja]; aj <- c(aj, plus)
     if(length(plus)) df[[col_das]][i[j]] <- paste(c(das[[j]], plus), collapse = " ")
   }
   res$n_lignes <- length(i); res$n_ajouts <- length(aj); if(length(aj)){ t <- table(aj); res$codes <- stats::setNames(as.integer(t), names(t)) }
+  res$n_hors_kit <- length(hk_code); res$n_replies <- as.integer(sum(!is.na(hk_repli))); res$n_sans_repli <- as.integer(sum(is.na(hk_repli)))
+  if(length(hk_code)) res$replis <- tibble::tibble(code = hk_code, repli = hk_repli) |> dplyr::summarise(n = dplyr::n(), .by = c(code, repli)) |> dplyr::arrange(dplyr::desc(n), code)
   if("nb_das" %in% names(df)) df <- recalculer_nb_das(df)$df
   res$df <- df; res
 }
+# Ligne de console / de rapport du Q142 (vide quand aucun code obligatoire n'est hors kit).
+texte_das_obligatoire_kit <- function(r, etiquette = "") if(r$n_hors_kit == 0) character(0) else
+  sprintf("DAS obligatoires%s : %d code(s) non admis en DAS au kit — repliés vers l'ancêtre codable = %d ; SANS repli, non ajoutés = %d (%s)", if(nzchar(etiquette)) " (" %+% etiquette %+% ")" else "", r$n_hors_kit, r$n_replies, r$n_sans_repli,
+          paste(sprintf("%s -> %s : %d", r$replis$code, ifelse(is.na(r$replis$repli), "(aucun)", r$replis$repli), r$replis$n), collapse = " ; "))
 
 # --- N5. Q1 actée (arbitrage du 2026-12-24) : le code Z d'un Z autonome est POSÉ à la sélection ------------------------------
 # Principe : l'identité suit le sujet clinique du document, l'habillage suit la tenue. Sous l'ancienne règle le Z d'un séjour

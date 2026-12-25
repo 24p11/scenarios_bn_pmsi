@@ -213,6 +213,7 @@ if(PROFIL == "diagnostic"){
   ANS_HISTORIQUE     <- 17:AN_REF           # TOUTES les années
   TYPES_ETBS_LONGS   <- c("CHR/U", "CH")    # LES DEUX catégories (ordre v7.2 : CHR/U puis CH)
   MODE_SELECTION     <- "quota_dp"          # avec remise (conservé pour le diagnostic)
+  # Q139 actée (§30) : SEULE la sélection nominale (quota_dp_fixe) garantit les quotas par code Z ; les modes secondaires (quota_dp, catalogue_complet) ne font d'équité pour aucun code.
   NB_CRH_CIBLE       <- 1000L               # volume de la campagne (ex BUDGET_TOTAL_LONGS)
 } else {
   # À choisir d'après diagnostic_apports.csv (RUN.md, étape 2)

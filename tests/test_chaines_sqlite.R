@@ -939,6 +939,28 @@ ok("soupape : chemin du magasin surchargé pour ce profil -> divergence autoris�
      err <- tryCatch({ invisible(sortie(etape_tirage_courts())); NULL }, error = function(e) conditionMessage(e)); ok_dir <- DIR_REFERENCES == file.path(tempdir(), "refs_prod_seules") %+% "/"
      surcharger(SURCHARGE_PROD, "CAMPAGNE <- 'C2'", "REGISTRE_ACTIF <- TRUE"); invisible(sortie(lancer("tirage.R")))
      !is.null(err) && grepl("manquant", err) && !grepl("magasin partagé references", err) && ok_dir })
+# ---- §30 — INSTRUCTION EXIGÉE (arbitrage du 2026-12-25) : « aucun scénario des fixtures Z dans la branche longs de C2 » est INSTRUIT, pas consigné.
+# La C2 de la suite est REJOUÉE SUR REGISTRE VIERGE (même campagne, mêmes seeds ; registre, dossier de campagne et exports de C2 mis de côté,
+# puis restaurés à l'identique). Attendu : les scénarios Z des fixtures APPARAISSENT — un par groupe de quota de la strate — et chacun de leurs
+# jeux de DAS (id_profil, hash_das) est DÉJÀ au registre de C1 : la cause « jeux de DAS épuisés par C1 » est prouvée (les profils des fixtures
+# n'admettent qu'un jeu de DAS ; sous registre ils sont tous recyclés, leurs variantes nouvelles retombent sur les hash exclus et sont éliminées).
+ok("INSTRUCTION §30 — C2 rejouée sur REGISTRE VIERGE : les scénarios Z des fixtures apparaissent dans la branche longs (un par groupe de quota : 4 DP + 3 codes Z posés, mêmes (mdp, diag2, requalif) qu'en C1) ; chacun de leurs (id_profil, hash_das) est déjà au registre de C1 (jeux de DAS épuisés par C1 : cause prouvée) ; sous registre : profils des fixtures tous recyclés, hash exclus renseignés, zéro scénario gardé ; registre, sélection et livrable C2 restaurés à l'identique",
+   { tupl <- function(d) sort(paste(d$mdp, d$diag2, d$requalif, sep = "|"), method = "radix"); nu <- function(x) sub("/+$", "", x)
+     sous_reg <- all(sel_c2$origine_profil[sel_c2$ghm2 == FZ] == "recycle") && all(nzchar(sel_c2$hash_exclus[sel_c2$ghm2 == FZ])) && sum(sel_c2$ghm2 == FZ) == 7 && sum(finaux2$ghm2 == FZ) == 0
+     d_reg <- nu(DIR_REGISTRE()); d_c2 <- nu(DIR_CAMPAGNE()); f_c2 <- list.files(DIR_EXPORT_FINAL, pattern = "C2", full.names = TRUE)
+     cote <- file.path(tempdir(), "c2_registre_vierge_cote"); unlink(cote, recursive = TRUE); dir.create(cote)
+     stopifnot(file.rename(d_reg, file.path(cote, "registre")), file.rename(d_c2, file.path(cote, "C2")), all(file.rename(f_c2, file.path(cote, basename(f_c2)))))
+     invisible(sortie(lancer("tirage.R"))); invisible(sortie(etape_selection_longs())); invisible(sortie(etape_tirage_courts())); invisible(sortie(etape_tirage_das_longs())); invisible(sortie(etape_habillage_longs())); invisible(sortie(etape_finalisation()))
+     selv <- purrr::list_rbind(purrr::compact(lapply(names(POPULATIONS), function(pp) lire_catalogue(DIR_SELECTION(pp))))); f2v <- lire_corpus_final("C2", branche = "long"); regv <- lire_registre(DIR_REGISTRE())
+     zv <- f2v[f2v$ghm2 == FZ, ]; z1 <- liv1[liv1$branche == "long" & liv1$ghm2 == FZ, ]; r1l <- reg1$lignes[reg1$lignes$campagne == "C1" & reg1$lignes$branche == "long", ]
+     cat("   C2 sur registre vierge :", nrow(f2v), "longs, dont", nrow(zv), "des fixtures Z (", paste(tupl(zv), collapse = " ; "), ") ; sous registre :", nrow(finaux2), "longs, dont", sum(finaux2$ghm2 == FZ), "\n")
+     vierge <- regv$nb_campagnes == 1 && all(selv$origine_profil == "vierge") && nrow(zv) == 7 && identical(tupl(zv), tupl(z1)) &&
+       identical(tupl(zv), sort(c("DP|K359|Z038", "DP|O244|Z350", "Z940|N185|NA", "Z421|Z853|NA", "Z038|NA|NA", "Z431|NA|NA", "Z940|NA|Z090"), method = "radix")) &&
+       all(paste(zv$id_profil, zv$hash_das) %in% paste(r1l$id_profil, r1l$hash_das)) && setequal(paste(zv$id_profil, zv$hash_das), paste(z1$id_profil, z1$hash_das))
+     unlink(d_reg, recursive = TRUE); unlink(d_c2, recursive = TRUE); unlink(list.files(DIR_EXPORT_FINAL, pattern = "C2", full.names = TRUE), recursive = TRUE)
+     stopifnot(file.rename(file.path(cote, "registre"), d_reg), file.rename(file.path(cote, "C2"), d_c2), all(file.rename(file.path(cote, basename(f_c2)), f_c2)))
+     invisible(sortie(lancer("tirage.R")))
+     sous_reg && vierge && lire_registre(DIR_REGISTRE())$nb_scenarios == reg2$nb_scenarios && identical(digest_branche(lire_corpus_final("C2", branche = "long")), dig_longs_c2) && setequal(lire_corpus_final("C2")$id_scenario, liv2$id_scenario) })
 # =============================================================== RÉORGANISATION SUR PLACE ==
 cat("\n# réorganisation sur place : ancien results/ ENCOMBRÉ copié dans _a_reorganiser/, plan, executer, pipeline sans re-extraction\n")
 proj_reo <- creer_projet("projet_v8_reorg"); Sys.setenv(SCENARIOS_PMSI_PATH = proj_reo, SCENARIOS_PMSI_ETAPES_SEULEMENT = "1")

@@ -305,7 +305,10 @@ Toujours commencer par son chunk `session` (empreinte de version, dernier commit
      les campagnes suivantes les voient comme des profils nouveaux — sans diag2 pour un Z autonome, sous leur maladie
      pour un requalifié. Les recettes d'identifiants (`id_v1`, `id_courts_v1`) ne changent pas.
   5. Pour l'aval : `diag2` devient NULLABLE (méta du livrable, `contrat_diag2`) et le livrable gagne deux colonnes
-     (`requalif` : traçabilité, jamais dans un prompt de génération ; `das_obligatoire`).
+     (`requalif` : famille audit — provenance de fabrication —, jamais dans un prompt de génération ; `das_obligatoire`,
+     validé contre le kit avant ajout : replié vers l'ancêtre codable s'il n'est pas admis en DAS, non ajouté et compté
+     sans ancêtre). Seule la sélection nominale (`quota_dp_fixe`) garantit les quotas par code Z ; les modes secondaires
+     ne font d'équité pour aucun code.
 
 - Magasins partagés (`00_partiels/`, `10_references/`, `20_catalogue/`, `30_courts/`) : `_meta.yaml` vérifié
   à chaque chargement ; écart ⇒ stop nommant les clés, le drapeau `FORCER_*` (régénération : il sert TOUS

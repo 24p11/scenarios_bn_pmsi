@@ -729,7 +729,7 @@ niveaux de paramètres, préfixe `k` → 17. courts en campagnes + habillage rob
 réparée (re-habillage des longs) → 21. repli des codes hors kit (yaml diabète exprimé en codes du kit ; à l'adoption,
 DAS hors kit repliés vers l'ancêtre codable — « livrable au kit, hash au tiré ») → 22. règle `mdp` / `diag2` pilotée par le
 référentiel Z sans DR (`diag2` NULLABLE : un « Z autonome » n'a pas de diagnostic principal, son code Z est dans `mdp`, posé
-à la sélection ; colonnes `requalif` — traçabilité, jamais dans un prompt — et `das_obligatoire` ; séjours écartés à
+à la sélection ; colonnes `requalif` — famille audit, jamais dans un prompt — et `das_obligatoire` ; séjours écartés à
 l'extraction, comptés par motif × code).
 Chaque chantier = une section du journal, avec ses questions.
 

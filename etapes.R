@@ -1372,7 +1372,8 @@ etape_tirage_courts <- function(chunk_range = NULL, budget = NB_CRH_CIBLE_COURTS
   # strate = les 6 pivots (même périmètre ANS_COURTS que v_admin_courts) ; jamais de NA silencieux. Colonnes apportées COLS_ADMIN_COURTS
   # (§26) : type_unite est tiré AVEC la tenue (modes, mdp), pondéré par n, même repli — pas un tirage séparé.
   set.seed(seed_courts() + 1e6)
-  df_scenarios <- habiller_admin(df_tirage, df_v_admin_courts, niveaux = list(PIVOTS_COURTS), cols_apport = COLS_ADMIN_COURTS, nb_variantes = NB_VARIANTES_ADMIN_COURTS, etiquette = "courts", suffixer_id = TRUE)
+  df_scenarios <- habiller_admin(df_tirage, df_v_admin_courts, niveaux = list(PIVOTS_COURTS), cols_apport = COLS_ADMIN_COURTS, nb_variantes = NB_VARIANTES_ADMIN_COURTS, etiquette = "courts", suffixer_id = TRUE, ik = charger_kit("etape_tirage_courts"))
+  df_scenarios <- typologie_sejour(df_scenarios, typo, col_age = "age", col_duree = "duree")   # Q145 actée (§30) : code Z relu dans le mdp de la tenue, APRÈS l'habillage
   rm(df_tirage)
   creer_dossiers(DIR_HABILLE_COURTS()); f_out <- FICHIER_COURTS_CAMPAGNE()
   arrow::write_parquet(df_scenarios, f_out)
@@ -1695,6 +1696,7 @@ etape_habillage_longs <- function(populations = names(POPULATIONS)){
     # Flux par lots de chunks : jointure v_admin_longs.parquet relu, slice_sample par lot (seed dérivé),
     # typologie DPEC/TPEC recalculée (duree = 3 constante, comme le catalogue), écriture habille/<pop>/lot_%04d.parquet
     df_v_admin_longs <- arrow::read_parquet(file.path(ns(DIR_REFERENCES), nom_ref("ref_v_admin_longs"))); typo <- charger_typo()
+    ik_hab <- charger_kit("etape_habillage_longs")   # Q142 actée (§30) : le DAS obligatoire se valide contre le kit AVANT ajout
     fichiers <- character(0)
     for(pop in populations){
       dir_ch <- DIR_CHUNKS_POP(pop); f_side <- file.path(dir_ch, "longs_chunks_meta.yaml")
@@ -1706,7 +1708,9 @@ etape_habillage_longs <- function(populations = names(POPULATIONS)){
       lire_chunks_par_lots(dir_ch, "longs", LOT_CHUNKS_FINALISATION, function(d, i_lot){
         d <- typologie_sejour(d, typo, col_age = "age", col_duree = "duree", duree_defaut = 3); d$population <- pop
         set.seed(SEED + 4e6 + 1e4 * ipop + i_lot)
-        h <- habiller_admin(d, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs " %+% pop, suffixer_id = TRUE)
+        h <- habiller_admin(d, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs " %+% pop, suffixer_id = TRUE, ik = ik_hab)
+        # Q145 actée (§30) : la typologie relit le code Z dans le mdp de la TENUE — recalculée APRÈS l'habillage, même convention de durée (3, constante)
+        h <- typologie_sejour(h, typo, col_age = "age", col_duree = ".aucune", duree_defaut = 3)
         f <- file.path(dir_h, sprintf("lot_%04d.parquet", i_lot)); arrow::write_parquet(h, f)
         rp <- table(h$repli_admin)
         cat(sprintf("  %s lot %04d : %d scénarios -> %d lignes habillées (repli_admin : %s)\n", pop, i_lot, nrow(d), nrow(h), paste(names(rp), rp, sep = "=", collapse = ", ")))
@@ -1725,7 +1729,7 @@ etape_habillage_longs <- function(populations = names(POPULATIONS)){
   # des anciens scripts, un profil sans diag2 = une ligne) — le code Z d'un Z autonome y est tiré ICI, au poids de ref_z_autonomes,
   # juste avant l'habillage (pas de quota par code Z dans ces modes : écart consigné ; le mode campagne quota_dp_fixe le pose à la sélection).
   if(any(is.na(df_tirage$diag2))) df_tirage <- tirer_z_autonomes(df_tirage, lire_ref_z_autonomes("etape_habillage_longs"), "long", charger_kit("etape_habillage_longs"))
-  df_scenarios <- habiller_admin(df_tirage, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs", suffixer_id = TRUE)
+  df_scenarios <- habiller_admin(df_tirage, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs", suffixer_id = TRUE, ik = charger_kit("etape_habillage_longs"))
   rm(df_tirage, df_v_admin_longs)
   poser_tirage("df_scenarios_longs", df_scenarios)
   if(exists("df_tirage_longs", envir = ETAPES_ENV, inherits = FALSE)) rm("df_tirage_longs", envir = ETAPES_ENV)
@@ -1878,7 +1882,7 @@ etape_finalisation <- function(fusionner = NULL, populations = names(POPULATIONS
                    habillage_longs = list(NB_VARIANTES_ADMIN_LONGS = NB_VARIANTES_ADMIN_LONGS, lignes_attendues = if(fixe) sum(vapply(resultats, function(r) r$habillage$lignes_attendues, integer(1))) else rapport$longs$habillage$lignes_attendues,
                                           na_habillage = na_hab_longs, repli_admin = if(fixe) lapply(resultats, function(r) stats::setNames(as.list(r$habillage$repli$n), r$habillage$repli$niveau)) else stats::setNames(as.list(rapport$longs$habillage$repli$n), rapport$longs$habillage$repli$niveau)),
                    contrat_diag2 = list(nullable = TRUE, note = NOTE_DIAG2_NULLABLE, version_doctrine_z = signature_doctrine_z(doctrine_z_courante())),   # §29 : changement de contrat pour l'aval
-                   notes_colonnes = NOTES_COLONNES_REGLE_Z,   # §29 (Q2) : requalif = traçabilité / audit, jamais dans un prompt ; das_obligatoire = mécanique générique
+                   notes_colonnes = NOTES_COLONNES_REGLE_Z,   # §29 (Q2) : requalif = famille AUDIT (Q141 actée), jamais dans un prompt ; das_obligatoire = mécanique générique
                    notes_familles = list(audit = NOTE_POIDS, contexte_sejour = NOTE_TYPE_UNITE, diagnostics = NOTE_DIAG2_NULLABLE, tracabilite = "id_scenario = id_profil-variante (jeu de DAS, inscrit au registre), UNIQUE par ligne du livrable toutes branches ; suffixe -aN = tenue admin N >= 2 quand NB_VARIANTES_ADMIN_LONGS / _COURTS > 1 (raffinement sous le registre)"),
                    colonnes_na_par_branche = liv$colonnes_na,
                    doctrine_kit = list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, motif_token = MOTIF_CODE_DAS,
