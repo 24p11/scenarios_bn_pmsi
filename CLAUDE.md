@@ -73,4 +73,9 @@ En français courant, dans cet ordre :
 3. les points à connaître (écarts, effets de bord, régénération de magasin imposée par un méta…) ;
 4. les questions (Qn du journal — aucune action prise).
 
+- Comptes rendus et questions d'arbitrage : règle d'expression du CLAUDE.md général — aucun lecteur
+  ne partage le contexte de celui qui écrit (ni l'utilisateur, ni la prochaine session) ; termes
+  définis à leur première apparition, le pourquoi en langage courant avant le comment, questions
+  avec exemple concret et conséquences de chaque option, chiffres avec leur dénominateur.
+
 Le push attend l'accord donné sur ce compte rendu.
