@@ -1440,4 +1440,103 @@ ok("Q140 actée — note du contrat diag2 (méta du livrable) : pour les Z auton
      { u <- readLines(file.path(racine, "utils.R"), warn = FALSE); !any(grepl("^prep_data *<-", u)) && any(grepl("^retro_code_diabete|^lire_codes_diabete", u)) } &&
      any(grepl("SEULE la sélection nominale \\(quota_dp_fixe\\) garantit les quotas par code Z", readLines(file.path(racine, "config.R"), warn = FALSE))))
 
+# ---- §31 — redressement d'une campagne d'ancienne génération sous la nouvelle nomenclature Z (briques pures) ----
+cat("\n# §31 : redressement de C1 (redresser_livrable_z, extraits, complément de registre)\n")
+# FIXTURE « C1 ancienne règle » : UN cas de chaque verdict dans CHAQUE branche (même strate), au format du livrable unifié (âge en texte).
+CAS_REDR <- tibble::tribble(~cas, ~mdp, ~diag2, ~statut,
+  "hors_z",            "DP",   "J449", "conforme",              # DP hors Z : la règle est l'identité
+  "z_avec_dr",         "Z511", "C189", "conforme",              # DR requis, DR maladie
+  "double_z_admis",    "Z421", "Z853", "conforme",              # double Z admis
+  "z_autonome",        "DP",   "Z431", "redresse_z_autonome",   # sans DR : mdp = le Z, diag2 vide
+  "z03_autonome",      "DP",   "Z038", "redresse_z_autonome",   # Z03 sans DR : suspicion infirmée
+  "s2",                "Z090", "Z940", "redresse_z_autonome",   # surveillance d'un transplanté : le Z94 prend le mdp, requalif = Z090
+  "requalif_z03",      "Z038", "K359", "requalifie",            # la maladie prend le DP
+  "requalif_z35",      "Z350", "O244", "requalifie",            # + Z350 en DAS obligatoire
+  "dr_requis_absent",  "DP",   "Z511", "retire",
+  "dr_symptome",       "Z511", "R53",  "retire",
+  "double_z_ecarte",   "Z511", "Z512", "retire",
+  "quarantaine",       "DP",   "Z712", "retire",
+  "a_arbitrer",        "DP",   "Z450", "retire",
+  "sans_verdict",      "DP",   "Z370", "retire",                # code Z absent du référentiel : quarantaine du redressement
+  "dr_hors_champ",     "Z511", "W19",  "retire",
+  "z35_sans_maladie",  "DP",   "Z350", "retire")
+fx_redr <- local({
+  base <- function(n) tibble::tibble(mode_hospit = rep("HC", n), sexe = "1", cage = "[60-70[", ghm2 = "23M201", racine = "23M20", diabete = "N", hta = "N", nbda = 2, type_unite = "HC", prep_sc = 0,
+                                     diagnostic_associes = "I10 E785", nb_das = 2, variante = 1L, population = "adulte", campagne = "C1", mode_entree = "8", mode_sortie = "8", repli_admin = 0, poids = 1)
+  l <- dplyr::bind_cols(CAS_REDR[, c("cas", "mdp", "diag2")], base(nrow(CAS_REDR))); l$branche <- "long"; l$age <- "ge_18"; l$duree <- 5; l$graine <- "I10"; l$lettre <- NA_character_
+  l <- dplyr::bind_rows(l, dplyr::mutate(l[l$cas == "z_autonome", ], cas = "non_reconstituable", mdp = NA_character_, variante = 2L, diagnostic_associes = "I10 N189"))
+  l$id_profil <- id_profil_de(dplyr::mutate(l, diagnostic_associes = graine)); l <- typologie_sejour(l, typo, col_age = "age", col_duree = "duree")
+  k <- dplyr::bind_cols(CAS_REDR[, c("cas", "mdp", "diag2")], base(nrow(CAS_REDR))); k$branche <- "court"; k$age <- "65"; k$duree <- 1; k$graine <- NA_character_
+  k <- dplyr::bind_rows(k, dplyr::mutate(k[k$cas == "z_autonome", ], cas = "non_reconstituable", mdp = NA_character_),          # 2e tenue du MÊME id_scenario (convention v7.1.2), sort différent
+                           dplyr::mutate(k[k$cas == "z03_autonome", ], cas = "z03_autonome_tenue2", mode_entree = "7"),          # 2e tenue du même id_scenario, même sort
+                           dplyr::mutate(k[k$cas == "z_autonome", ], cas = "polysomno", ghm2 = "28Z07Z", diag2 = "Z04801"),      # CMD 28 : Z04 sans DR -> Z autonome, reste « Séance polysomno » (Q145 : lu dans mdp)
+                           dplyr::mutate(k[k$cas == "z_avec_dr", ], cas = "chimio_conforme", ghm2 = "28Z07Z"))                  # CMD 28 conforme : INCHANGÉE (classe d'époque gardée)
+  k$lettre <- lettre_de(k$diag2); k$id_profil <- id_profil_courts_de(k); k$.a <- as.numeric(k$age); k <- typologie_sejour(k, typo, col_age = ".a", col_duree = "duree"); k$.a <- NULL
+  k$DPEC[k$cas == "chimio_conforme"] <- "Séances simples"   # la classe que portait l'ancienne génération (la typologie lisait diag2 = C189)
+  d <- dplyr::bind_rows(k, l); d$hash_das <- hash_das_de(d$diagnostic_associes); d$id_scenario <- id_scenario_de(d$id_profil, d$variante); d })
+rd <- redresser_livrable_z(fx_redr[, setdiff(names(fx_redr), "cas")], doc_z, ik_z, typo); tr_r <- rd$tracage; ap_r <- rd$apres; cas_r <- fx_redr$cas; cp_r <- comptes_redressement(tr_r)
+lg <- function(b, cs) which(fx_redr$branche == b & cas_r == cs)
+ok("redressement — reconstitution du couple (DP, DR) d'origine, l'inverse exact de l'ancienne règle : mdp = 'DP' -> (diag2, vide) ; mdp = un code -> (mdp, diag2) ; mdp vide sur un diag2 en Z : NON reconstituable (jamais deviné), sur un diag2 hors Z : comme 'DP'",
+   { o <- dp_dr_ancienne_regle(c("DP", "Z511", "Z090", NA, "", NA), c("Z431", "C189", "Z940", "Z431", "J449", "I10"))
+     identical(o$dp, c("Z431", "Z511", "Z090", "Z431", "J449", "I10")) && identical(o$dr, c(NA, "C189", "Z940", NA, NA, NA)) && identical(o$reconstituable, c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE)) })
+ok("redressement — GARDE-FOU DE GÉNÉRATION : la fixture d'ancienne règle passe ; un livrable de la nouvelle règle est refusé, motif nommé (diag2 vide ; requalif renseignée ; contrat_diag2 au méta ; mdp en code hors chapitre XXI) ; le livrable RÉPARÉ lui-même est refusé (on ne redresse pas deux fois : le rejeu part de l'archive)",
+   generation_livrable_z(fx_redr)$ancienne && generation_livrable_z(fx_redr, list(origine = "adoption"))$ancienne &&
+     grepl("diag2 vide", generation_livrable_z(dplyr::mutate(fx_redr, diag2 = replace(diag2, 1, NA)))$motifs) && any(grepl("requalif renseignée", generation_livrable_z(dplyr::mutate(fx_redr, requalif = "Z038"))$motifs)) &&
+     any(grepl("contrat_diag2", generation_livrable_z(fx_redr, list(contrat_diag2 = list(nullable = TRUE)))$motifs)) && any(grepl("hors chapitre XXI", generation_livrable_z(dplyr::mutate(fx_redr, mdp = replace(mdp, 1, "I10")))$motifs)) &&
+     !generation_livrable_z(ap_r[tr_r$statut != "retire", ])$ancienne && generation_livrable_z(dplyr::mutate(fx_redr, requalif = NA_character_))$ancienne)
+ok("redressement — un cas de chaque verdict dans chaque branche, COMPTES EXACTS : longs 17 lignes = 3 conformes + 3 redressées Z autonome + 2 requalifiées + 9 retirées ; courts 20 lignes = 4 + 5 + 2 + 9 ; statut attendu ligne à ligne ; union SANS RECOUVREMENT (chaque ligne a exactement un statut, somme = tout C1) ; statut CRH : valide / à refaire / à retirer",
+   { att <- CAS_REDR$statut[match(cas_r, CAS_REDR$cas)]; att[cas_r == "non_reconstituable"] <- "retire"; att[cas_r %in% c("z03_autonome_tenue2", "polysomno")] <- "redresse_z_autonome"; att[cas_r == "chimio_conforme"] <- "conforme"
+     n <- function(b) as.integer(table(factor(tr_r$statut[tr_r$branche == b], STATUTS_REDRESSEMENT)))
+     identical(tr_r$statut, att) && identical(n("long"), c(3L, 3L, 2L, 9L)) && identical(n("court"), c(4L, 5L, 2L, 9L)) && nrow(tr_r) == nrow(fx_redr) && nrow(ap_r) == nrow(fx_redr) && all(tr_r$statut %in% STATUTS_REDRESSEMENT) &&
+       sum(cp_r$par_statut$n) == nrow(fx_redr) && cp_r$lignes == 37 && identical(unname(tr_r$statut_crh), unname(STATUT_CRH_REDRESSEMENT[tr_r$statut])) && setequal(tr_r$statut_crh, c("CRH valide", "CRH à refaire", "CRH à retirer")) })
+ok("redressement — CONFORMES inchangées bit à bit (toutes colonnes, typologie d'époque comprise : la séance de chimiothérapie conforme garde « Séances simples », comptée en informatif — 1 court dont la classe Q145 différerait) ; identifiants et hash_das ENREGISTRÉS inchangés PARTOUT (toutes lignes, retirées comprises)",
+   { cf <- tr_r$statut == "conforme"; cols <- setdiff(names(fx_redr), "cas")
+     identical(as.data.frame(ap_r[cf, cols]), as.data.frame(fx_redr[cf, cols])) && all(is.na(ap_r$requalif[cf])) && identical(ap_r$id_profil, fx_redr$id_profil) && identical(ap_r$id_scenario, fx_redr$id_scenario) && identical(ap_r$hash_das, fx_redr$hash_das) &&
+       identical(ap_r$variante, fx_redr$variante) && identical(tr_r$id_profil, fx_redr$id_profil) && identical(tr_r$hash_das, fx_redr$hash_das) && identical(rd$n_conformes_dpec_q145, c(long = 0L, court = 1L)) && ap_r$DPEC[lg("court", "chimio_conforme")] == "Séances simples" })
+ok("redressement — Z AUTONOMES redressés : mdp = le Z, diag2 VIDE, lettre « 0 » là où elle est portée (courts), DAS et nb_das intacts ; règle S2 (Z090 × Z940) : mdp = Z940, diag2 vide, requalif = Z090 ; typologie Q145 : la séance polysomno (mdp = Z04801) reste « Séance polysomno », les autres gardent leur classe",
+   { i <- which(tr_r$statut == "redresse_z_autonome"); s2 <- cas_r[i] == "s2"
+     all(is.na(ap_r$diag2[i])) && identical(ap_r$mdp[i][!s2], fx_redr$diag2[i][!s2]) && all(ap_r$mdp[i][s2] == "Z940") && all(ap_r$requalif[i][s2] == "Z090") && all(is.na(ap_r$requalif[i][!s2])) && all(is.na(ap_r$das_obligatoire[i])) &&
+       all(ap_r$lettre[i][fx_redr$branche[i] == "court"] == LETTRE_SANS_DIAG) && all(is.na(ap_r$lettre[i][fx_redr$branche[i] == "long"])) && identical(ap_r$diagnostic_associes[i], fx_redr$diagnostic_associes[i]) && identical(ap_r$nb_das[i], fx_redr$nb_das[i]) &&
+       ap_r$DPEC[lg("court", "polysomno")] == "Séance polysomno" && fx_redr$DPEC[lg("court", "polysomno")] == "Séance polysomno" && identical(ap_r$DPEC[i], fx_redr$DPEC[i]) && identical(ap_r$TPEC[i], fx_redr$TPEC[i]) &&
+       identical(tr_r$mdp_avant[i], fx_redr$mdp[i]) && identical(tr_r$diag2_avant[i], fx_redr$diag2[i]) && identical(tr_r$mdp_apres[i], ap_r$mdp[i]) && all(is.na(tr_r$diag2_apres[i])) })
+ok("redressement — REQUALIFIÉS : mdp = 'DP', diag2 = la maladie (inchangé), requalif = le Z d'origine ; Z35 : das_obligatoire validé contre le kit puis AJOUTÉ à la liste livrée (I10 E785 -> I10 E785 Z350), nb_das recalculé (2 -> 3), hash_das INCHANGÉ (hash au tiré, §28) ; Z03 : aucun DAS ajouté ; contrôle « tout das_obligatoire figure dans les DAS » vert",
+   { i <- which(tr_r$statut == "requalifie"); z35 <- cas_r[i] == "requalif_z35"
+     all(ap_r$mdp[i] == MDP_SANS_CODE) && identical(ap_r$diag2[i], fx_redr$diag2[i]) && identical(ap_r$requalif[i], fx_redr$mdp[i]) && all(ap_r$das_obligatoire[i][z35] == "Z350") && all(is.na(ap_r$das_obligatoire[i][!z35])) &&
+       all(ap_r$diagnostic_associes[i][z35] == "I10 E785 Z350") && all(ap_r$nb_das[i][z35] == 3) && all(ap_r$diagnostic_associes[i][!z35] == "I10 E785") && all(ap_r$nb_das[i][!z35] == 2) && all(ap_r$hash_das[i] == "2fecf145309ac0f0") &&
+       controle_das_obligatoire(ap_r)$manquants == 0 && controle_das_obligatoire(ap_r)$lignes == 2 && rd$das_obligatoire$n_ajouts == 2 && rd$das_obligatoire$n_hors_kit == 0 && all(is.na(tr_r$id_profil_reinscrit[i])) })
+ok("redressement — RETIRÉES, motif par motif (les motifs de LA règle, jamais devinés) : DR requis absent, DR symptôme, double Z non admis, quarantaine, à arbitrer, DR hors champ, requalification sans maladie ; code Z SANS verdict au référentiel (Z370) et mdp vide sur un diag2 en Z : quarantaine du redressement, comptés à part",
+   { mo <- function(cs) unique(tr_r$motif[cas_r == cs]); M <- MOTIFS_ECART_Z
+     identical(mo("dr_requis_absent"), M[["dr_absent"]]) && identical(mo("dr_symptome"), M[["dr_symptome"]]) && identical(mo("double_z_ecarte"), M[["double_z"]]) && identical(mo("quarantaine"), M[["quarantaine"]]) && identical(mo("a_arbitrer"), M[["a_arbitrer"]]) &&
+       identical(mo("sans_verdict"), M[["hors_referentiel"]]) && identical(mo("dr_hors_champ"), M[["dr_hors_champ"]]) && identical(mo("z35_sans_maladie"), M[["requalif_sans_maladie"]]) && identical(mo("non_reconstituable"), MOTIF_NON_RECONSTITUABLE) &&
+       all(is.na(tr_r$motif[tr_r$statut != "retire"])) && identical(cp_r$sans_verdict$code_z, c("Z370", "Z370")) && identical(cp_r$sans_verdict$n, c(1L, 1L)) && cp_r$non_reconstituables == 2 && all(is.na(tr_r$mdp_apres[tr_r$statut == "retire"])) &&
+       sum(cp_r$retires_par_motif$n) == 18 && identical(sort(unique(tr_r$code_z[tr_r$statut == "retire"])), c("Z350", "Z370", "Z431", "Z450", "Z511", "Z712")) })
+ok("redressement — NOUVELLE IDENTITÉ des lignes redressées, VALEURS FIGÉES (calculées hors R, sha256) : recettes INCHANGÉES avec diag2 vide — longs id_v1 : 70c14b3c46564242 (diag2 = Z431) et 6078c7938febd822 (Z940) -> 4d10f12df41fcd35 ; courts id_courts_v1 : kac29f23191476b4 (Z431) -> kef7e4c8ae5b0cab ; hash_das recalculé AVEC le Z : 04a5b441035f06c4 (Z431), f251beeba6cf27e9 (Z038), 1369e46b6704f4b8 (Z940), tous différents du hash enregistré 2fecf145309ac0f0 ; la recette redonne d'abord l'id enregistré (garde) ; rien pour les autres statuts",
+   { r <- function(b, cs) c(tr_r$id_profil[lg(b, cs)], tr_r$id_profil_reinscrit[lg(b, cs)], tr_r$hash_das_reinscrit[lg(b, cs)])
+     identical(r("long", "z_autonome"), c("70c14b3c46564242", "4d10f12df41fcd35", "04a5b441035f06c4")) && identical(r("long", "z03_autonome")[2:3], c("4d10f12df41fcd35", "f251beeba6cf27e9")) && identical(r("long", "s2"), c("6078c7938febd822", "4d10f12df41fcd35", "1369e46b6704f4b8")) &&
+       identical(r("court", "z_autonome"), c("kac29f23191476b4", "kef7e4c8ae5b0cab", "04a5b441035f06c4")) && identical(r("court", "s2")[2:3], c("kef7e4c8ae5b0cab", "1369e46b6704f4b8")) && rd$n_id_non_reproduits == 0 &&
+       all(is.na(tr_r$id_profil_reinscrit[tr_r$statut != "redresse_z_autonome"])) && all(is.na(tr_r$hash_das_reinscrit[tr_r$statut != "redresse_z_autonome"])) && all(tr_r$hash_das == "2fecf145309ac0f0" | cas_r == "non_reconstituable") &&
+       redresser_livrable_z(dplyr::mutate(fx_redr, id_profil = replace(id_profil, lg("long", "z_autonome"), "0000000000000000")), doc_z, ik_z, typo)$n_id_non_reproduits == 1 })
+reg_r <- dplyr::transmute(fx_redr[!duplicated(fx_redr$id_scenario), ], id_profil, variante, id_scenario, hash_das, campagne = "C1", population, diag2, DPEC, date = "2026-09-16", branche)
+cr_r <- complement_registre_redressement(tr_r, ap_r, reg_r, "C1_redressement_z", "2026-12-25")
+ok("redressement — COMPLÉMENT DE REGISTRE : chaque scénario Z redressé ré-inscrit sous sa nouvelle identité, étiquette C1_redressement_z ; longs : 3 scénarios sous l'id_profil commun 4d10f12df41fcd35 (Q140 : les Z d'une strate partagent l'identifiant), variantes 1-2-3 DISJOINTES (jamais deux fois le même id_scenario), hash par Z ; courts : 4 scénarios (les 2 tenues d'un même id_scenario n'en font qu'un — pas un doublon) ; diag2 vide au registre ; les retirés, les requalifiés et les conformes ne sont PAS ré-inscrits ; inscriptions d'époque intactes",
+   { L <- cr_r$lignes; ll <- L[L$branche == "long", ]; lc <- L[L$branche == "court", ]
+     nrow(L) == 7 && cr_r$n_nouvelles == 7 && cr_r$n_existantes == 0 && cr_r$n_deja_ailleurs == 0 && cr_r$n_doublons_internes == 0 && all(L$campagne == "C1_redressement_z") && all(is.na(L$diag2)) && all(L$date == "2026-12-25") &&
+       all(ll$id_profil == "4d10f12df41fcd35") && identical(sort(ll$variante), 1:3) && identical(ll$id_scenario[order(ll$variante)], paste0("4d10f12df41fcd35-00", 1:3)) && identical(ll$hash_das[order(ll$variante)], c("f251beeba6cf27e9", "04a5b441035f06c4", "1369e46b6704f4b8")) &&
+       nrow(lc) == 4 && sum(lc$id_profil == "kef7e4c8ae5b0cab") == 3 && identical(sort(lc$variante[lc$id_profil == "kef7e4c8ae5b0cab"]), 1:3) && all(grepl("^k", lc$id_profil)) && !anyDuplicated(L$id_scenario) && !anyDuplicated(L[, c("id_profil", "hash_das")]) &&
+       !any(L$id_scenario %in% reg_r$id_scenario) && !any(L$id_profil %in% reg_r$id_profil) && lc$DPEC[lc$id_profil != "kef7e4c8ae5b0cab"] == "Séance polysomno" })
+ok("redressement — complément IDEMPOTENT et append-only : rejoué sur le registre complété, aucune ligne nouvelle, lignes existantes gardées telles quelles (variante et date d'origine) ; un couple (id_profil, hash_das) déjà inscrit par une AUTRE campagne n'est pas ré-inscrit (compté) et la numérotation repart APRÈS la variante maximale du profil ; un scénario redressé en moins (nouvelle version du référentiel) : son inscription RESTE",
+   { c2 <- complement_registre_redressement(tr_r, ap_r, dplyr::bind_rows(reg_r, cr_r$lignes), "C1_redressement_z", "2027-01-01")
+     autre <- tibble::tibble(id_profil = "4d10f12df41fcd35", variante = 7L, id_scenario = "4d10f12df41fcd35-007", hash_das = "04a5b441035f06c4", campagne = "C2", population = "adulte", diag2 = NA_character_, DPEC = "x", date = "2026-12-01", branche = "long")
+     c3 <- complement_registre_redressement(tr_r, ap_r, dplyr::bind_rows(reg_r, autre), "C1_redressement_z", "2026-12-25"); l3 <- c3$lignes[c3$lignes$branche == "long", ]
+     c4 <- complement_registre_redressement(tr_r[cas_r != "s2", ], ap_r[cas_r != "s2", ], dplyr::bind_rows(reg_r, cr_r$lignes), "C1_redressement_z", "2027-01-01")
+     c2$n_nouvelles == 0 && c2$n_existantes == 7 && identical(as.data.frame(c2$lignes), as.data.frame(cr_r$lignes)) && c3$n_deja_ailleurs == 1 && c3$n_nouvelles == 6 && identical(sort(l3$variante), 8:9) && !"04a5b441035f06c4" %in% l3$hash_das &&
+       c4$n_nouvelles == 0 && identical(as.data.frame(c4$lignes), as.data.frame(cr_r$lignes)) })
+ok("redressement — les DEUX EXTRAITS pour l'aval sont EXACTEMENT des extraits de la table de traçage : lignes à refabriquer = redressées + requalifiées (12, version corrigée) ; retraits = un identifiant par scénario retiré, avec motif et avertissement DANS le fichier pour les courts (2 tenues par id_scenario, convention v7.1.2) ; retrait PARTIEL signalé quand une tenue du même identifiant reste au livrable ; conformes + à refabriquer + retirées = tout C1, sans recouvrement",
+   { ic <- lignes_comp_redressement(tr_r); rt <- retraits_redressement(tr_r); part <- rt[rt$retrait != "complet", ]
+     identical(ic, which(tr_r$statut %in% c("redresse_z_autonome", "requalifie"))) && length(ic) == 12 && length(ic) + sum(tr_r$statut == "retire") + sum(tr_r$statut == "conforme") == nrow(tr_r) &&
+       setequal(paste(rt$branche, rt$id_scenario), unique(paste(tr_r$branche, tr_r$id_scenario)[tr_r$statut == "retire"])) && sum(rt$lignes_retirees) == sum(tr_r$statut == "retire") && nrow(rt) == 18 && !anyDuplicated(rt[, c("branche", "id_scenario")]) &&
+       all(grepl("2 tenues partagent un id_scenario", rt$note[rt$branche == "court"])) && all(rt$note[rt$branche == "long"] == "") && all(nzchar(rt$motif)) &&
+       nrow(part) == 1 && part$branche == "court" && part$id_scenario == fx_redr$id_scenario[lg("court", "z_autonome")] && part$lignes_retirees == 1 && part$lignes_identifiant == 2 && grepl("PARTIEL", part$retrait) && cp_r$ids_statuts_mixtes == 1 &&
+       identical(tr_r$tenue[fx_redr$branche == "court" & cas_r %in% c("non_reconstituable", "z03_autonome_tenue2")], c(2L, 2L)) && all(tr_r$tenue[fx_redr$branche == "long"] == 1L) })
+
 cat("\nTOUS LES TESTS SONT VERTS :", n_ok, "assertions\n")

@@ -2780,3 +2780,159 @@ tirer_z_autonomes <- function(d, ref_z, branche, ik = NULL){
   if(any(sans)){ cat(sprintf("Z autonomes : %d scénario(s) sans diag2 dont la strate ne connaît aucun code Z (ref_z_autonomes) : retirés avant l'habillage\n", sum(sans))); d <- d[!sans, , drop = FALSE] }
   d
 }
+
+## ---- O. Chantier « redressement de C1 sous la nouvelle nomenclature Z » (journal §31) ----
+# CONTEXTE DE DOCTRINE. C1 est une tranche PERMANENTE du corpus final : l'union C1 + C2 + … doit être juste et sans doublon. Or (a) ses
+# lignes « Z traité comme maladie » sont les exemples fautifs que la revue clinique a condamnés, et (b) les identités ont déménagé : les
+# profils Z de C1 sont au registre sous leur identité d'époque (diag2 = le Z), les campagnes futures portent la nouvelle (diag2 vide, le Z
+# dans mdp). Le redressement RÉPARE le contenu et REBRANCHE C1 à l'anti-doublon. Tout est calculable SANS BASE, depuis le livrable seul :
+# sous l'ancienne règle, mdp = 'DP' et diag2 = Z équivaut à « DP en Z sans DR », et (mdp = Z, diag2 = X) à « DP en Z avec le DR X ».
+# Briques PURES (l'étape etape_redresser_campagne, etapes.R, fait les entrées / sorties) : la règle est LA fonction du §29
+# (construire_mdp_diag2) et les référentiels de referentiels/ — aucune règle d'arbitrage ici.
+SUFFIXE_ARCHIVE_REDRESSEMENT <- "_avant_redressement_z"
+SUFFIXE_COMP_REDRESSEMENT    <- "_comp"
+SUFFIXE_REGISTRE_REDRESSEMENT <- "_redressement_z"     # étiquette de campagne du complément de registre : <C>_redressement_z
+STATUTS_REDRESSEMENT <- c("conforme", "redresse_z_autonome", "requalifie", "retire")
+STATUT_CRH_REDRESSEMENT <- c(conforme = "CRH valide", redresse_z_autonome = "CRH à refaire", requalifie = "CRH à refaire", retire = "CRH à retirer")
+MOTIF_NON_RECONSTITUABLE <- "quarantaine du redressement : mdp vide sur un diag2 en Z (couple DP / DR non reconstituable)"
+# (DP, DR) d'ORIGINE d'une ligne de l'ancienne génération — l'inverse exact de l'ancienne règle (prep_data d'avant le §29) :
+#   DR vide          -> mdp = 'DP', diag2 = le DP          => mdp 'DP'      : dp = diag2, dr = vide (pour un DP hors Z le DR est perdu : sans effet) ;
+#   DP en Z avec DR  -> mdp = le DP (le Z), diag2 = le DR  => mdp = un code : dp = mdp,   dr = diag2.
+# mdp VIDE (NA d'habillage d'un corpus historique) : même lecture que 'DP' si diag2 n'est pas un Z (la règle est alors l'identité) ; sur un
+# diag2 en Z le couple n'est PAS reconstituable (DP en Z sans DR, ou DR en Z d'un double Z ?) — jamais deviné : reconstituable = FALSE.
+dp_dr_ancienne_regle <- function(mdp, diag2){
+  mdp <- as.character(mdp); diag2 <- as.character(diag2)
+  code <- !is.na(mdp) & nzchar(mdp) & mdp != MDP_SANS_CODE; vide <- is.na(mdp) | !nzchar(mdp)
+  tibble::tibble(dp = ifelse(code, mdp, diag2), dr = ifelse(code, diag2, NA_character_),
+                 reconstituable = !(vide & !is.na(diag2) & startsWith(diag2, "Z")))
+}
+# GARDE-FOU DE GÉNÉRATION : le livrable à redresser doit être de l'ANCIENNE règle. Signes de la nouvelle (journal §29) : diag2 vide,
+# colonne requalif ou das_obligatoire renseignée, contrat_diag2 au méta. Autre incohérence : un mdp en code hors chapitre XXI (l'ancienne
+# règle ne posait dans mdp que 'DP' ou un DP en Z). Retourne list(ancienne, motifs).
+generation_livrable_z <- function(df, meta = NULL){
+  m <- character(0)
+  if(!all(c("mdp", "diag2") %in% names(df))) m <- c(m, "colonnes mdp / diag2 absentes")
+  else {
+    if(anyNA(df$diag2)) m <- c(m, sum(is.na(df$diag2)) %+% " ligne(s) à diag2 vide (Z autonomes de la nouvelle règle)")
+    mdp <- as.character(df$mdp); hz <- !is.na(mdp) & nzchar(mdp) & mdp != MDP_SANS_CODE & !startsWith(mdp, "Z")
+    if(any(hz)) m <- c(m, sum(hz) %+% " ligne(s) dont le mdp est un code hors chapitre XXI (ex. " %+% paste(utils::head(unique(mdp[hz]), 3), collapse = ", ") %+% ") : pas un produit de l'ancienne règle")
+  }
+  for(cc in intersect(COLS_REGLE_Z, names(df))) if(any(!is.na(df[[cc]]) & nzchar(as.character(df[[cc]])))) m <- c(m, "colonne " %+% cc %+% " renseignée (nouvelle règle)")
+  if(!is.null(meta$contrat_diag2)) m <- c(m, "méta : contrat_diag2 présent (livrable produit sous la nouvelle règle)")
+  list(ancienne = length(m) == 0, motifs = m)
+}
+# redresser_livrable_z(df, doctrine, ik, typo) : df = le livrable d'ORIGINE (ancienne règle, les deux branches). Chaque ligne passe au
+# référentiel des verdicts (construire_mdp_diag2 sur le couple (DP, DR) reconstitué) :
+#   conforme             : INCHANGÉE (aucune colonne touchée) ;
+#   redresse_z_autonome  : diag2 devient VIDE — Z autonome (mdp = le Z) ou surveillance Z08 / Z09 d'un transplanté (règle S2 : le Z94 prend le
+#                          mdp, requalif = le Z d'origine) ; lettre « 0 » là où la colonne est portée ; typologie recalculée (Q145) ;
+#   requalifie           : la maladie garde diag2, mdp = 'DP', requalif = le Z d'origine, das_obligatoire validé contre le kit et ajouté à la
+#                          liste livrée (appliquer_das_obligatoire, Q142), nb_das recalculé ; typologie recalculée ;
+#   retire               : écartable (motif de la règle : DR requis absent, DR symptôme, double Z non admis, quarantaine, à arbitrer, DR hors
+#                          champ), code Z SANS verdict au référentiel, ou couple non reconstituable — la ligne sort du livrable.
+# id_profil, id_scenario, variante et hash_das tels qu'ENREGISTRÉS : jamais touchés (hash au tiré, §28). Pour les lignes dont l'identité a
+# déménagé (redresse_z_autonome), la NOUVELLE identité est calculée à côté, par les recettes inchangées (id_v1 sur pivots + graine, id_courts_v1
+# sur les pivots — diag2 vide) et hash_das_de étendu au Z (§29) : id_profil_reinscrit, hash_das_reinscrit — matière du complément de registre.
+# Garde : la recette doit d'abord REDONNER l'id_profil enregistré depuis les colonnes d'avant (n_id_non_reproduits, l'étape s'arrête sinon).
+# Retourne list(apres (toutes les lignes, dans l'ordre, retirées comprises), tracage (une ligne par ligne du livrable), n_id_non_reproduits,
+# das_obligatoire (compte rendu Q142), n_conformes_dpec_q145 (conformes dont la typologie Q145 différerait — INFORMATIF, non modifiées)).
+redresser_livrable_z <- function(df, doctrine, ik = NULL, typo = NULL){
+  d <- tibble::as_tibble(df); n <- nrow(d)
+  manq <- setdiff(c("branche", "id_scenario", "id_profil", "hash_das", "mdp", "diag2", "diagnostic_associes"), names(d)); if(length(manq)) stop("redresser_livrable_z : colonnes manquantes : " %+% paste(manq, collapse = ", "), call. = FALSE)
+  for(cc in setdiff(COLS_REGLE_Z, names(d))) d[[cc]] <- NA_character_
+  avant <- d
+  o <- dp_dr_ancienne_regle(d$mdp, d$diag2); res <- construire_mdp_diag2(o$dp, o$dr, doctrine)
+  statut <- ifelse(!o$reconstituable | res$cas == "ecarte", "retire", ifelse(res$cas == "conforme", "conforme", ifelse(is.na(res$diag2), "redresse_z_autonome", "requalifie")))
+  motif <- ifelse(!o$reconstituable, MOTIF_NON_RECONSTITUABLE, res$motif_ecart); motif[statut != "retire"] <- NA_character_
+  code_z <- ifelse(!is.na(o$dp) & startsWith(o$dp, "Z"), o$dp, NA_character_)
+  conf <- statut == "conforme"; mdp0 <- as.character(d$mdp); mdp0[is.na(mdp0) | !nzchar(mdp0)] <- MDP_SANS_CODE
+  if(any(conf & (res$mdp != mdp0 | !meme_code(res$diag2, d$diag2)))) stop("redresser_livrable_z : une ligne conforme ne redonne pas son (mdp, diag2) d'origine (défaut de la reconstitution).", call. = FALSE)
+  red <- statut == "redresse_z_autonome"; req <- statut == "requalifie"; chg <- red | req
+  d$mdp[chg] <- res$mdp[chg]; d$diag2[chg] <- res$diag2[chg]; d$requalif[chg] <- res$requalif[chg]; d$das_obligatoire[chg] <- res$das_obligatoire[chg]
+  ro <- appliquer_das_obligatoire(d[req, , drop = FALSE], ik); d[req, ] <- ro$df
+  if("lettre" %in% names(d)) d$lettre[red & !is.na(d$lettre)] <- LETTRE_SANS_DIAG
+  # Typologie (Q145) : recalculée sur les lignes dont le contenu change ; âge numérique chez les courts (le livrable unifié le porte en texte)
+  typer <- function(x){ if(nrow(x) == 0 || is.null(typo)) return(x[, intersect(c("DPEC", "TPEC"), names(x)), drop = FALSE])
+    crt <- x$branche == "court"; x$.age <- NA_real_; out <- x[, 0]; out$DPEC <- NA_character_; out$TPEC <- NA_character_
+    if(any(crt)){ xc <- x[crt, , drop = FALSE]; xc$.age <- suppressWarnings(as.numeric(xc$age)); t <- typologie_sejour(xc, typo, col_age = ".age", col_duree = "duree"); out$DPEC[crt] <- t$DPEC; out$TPEC[crt] <- t$TPEC }
+    if(any(!crt)){ t <- typologie_sejour(x[!crt, , drop = FALSE], typo, col_age = "age", col_duree = "duree"); out$DPEC[!crt] <- t$DPEC; out$TPEC[!crt] <- t$TPEC }
+    out }
+  n_q145 <- c(long = 0L, court = 0L)
+  if(!is.null(typo) && all(c("DPEC", "TPEC", "ghm2", "age") %in% names(d))){
+    if(any(chg)){ t <- typer(d[chg, , drop = FALSE]); d$DPEC[chg] <- t$DPEC; d$TPEC[chg] <- t$TPEC }
+    if(any(conf)){ t <- typer(d[conf, , drop = FALSE]); dif <- !meme_code(t$DPEC, d$DPEC[conf]); n_q145 <- vapply(c("long", "court"), function(b) as.integer(sum(dif & d$branche[conf] == b)), integer(1)) }
+  }
+  # Nouvelle identité des lignes dont le diag2 devient vide : recettes INCHANGÉES, diag2 vide ; hash étendu au Z
+  idp <- rep(NA_character_, n); hsh <- rep(NA_character_, n); non_repro <- 0L
+  recette <- function(x, court) if(court) id_profil_courts_de(x) else id_profil_de(dplyr::mutate(x, diagnostic_associes = graine))
+  for(b in c("long", "court")){
+    i <- which(red & d$branche == b); if(length(i) == 0) next
+    non_repro <- non_repro + sum(recette(avant[i, , drop = FALSE], b == "court") != avant$id_profil[i])
+    idp[i] <- recette(d[i, , drop = FALSE], b == "court"); hsh[i] <- hash_das_de(avant$diagnostic_associes[i], d$mdp[i])
+  }
+  col <- function(x, cc) if(cc %in% names(x)) as.character(x[[cc]]) else rep(NA_character_, nrow(x))
+  tr <- tibble::tibble(id_scenario = as.character(d$id_scenario), branche = as.character(d$branche),
+                       tenue = as.integer(stats::ave(seq_len(n), d$branche, d$id_scenario, FUN = seq_along)),
+                       statut = statut, statut_crh = unname(STATUT_CRH_REDRESSEMENT[statut]), motif = motif, code_z = code_z, action = res$action,
+                       mdp_avant = col(avant, "mdp"), diag2_avant = col(avant, "diag2"), DPEC_avant = col(avant, "DPEC"), TPEC_avant = col(avant, "TPEC"), nb_das_avant = col(avant, "nb_das"), diagnostic_associes_avant = col(avant, "diagnostic_associes"),
+                       mdp_apres = col(d, "mdp"), diag2_apres = col(d, "diag2"), requalif = col(d, "requalif"), das_obligatoire = col(d, "das_obligatoire"), DPEC_apres = col(d, "DPEC"), TPEC_apres = col(d, "TPEC"), nb_das_apres = col(d, "nb_das"), diagnostic_associes_apres = col(d, "diagnostic_associes"),
+                       id_profil = as.character(d$id_profil), hash_das = as.character(d$hash_das), id_profil_reinscrit = idp, hash_das_reinscrit = hsh,
+                       das_livres_differents_du_tire = hash_das_de(avant$diagnostic_associes) != as.character(avant$hash_das))
+  ret <- statut == "retire"; for(cc in grep("_apres$", names(tr), value = TRUE)) tr[[cc]][ret] <- NA_character_; tr$requalif[ret] <- NA_character_; tr$das_obligatoire[ret] <- NA_character_
+  list(apres = d, tracage = tr, n_id_non_reproduits = as.integer(non_repro), das_obligatoire = ro[setdiff(names(ro), "df")], n_conformes_dpec_q145 = n_q145)
+}
+# Comptes du redressement : par nature × branche ; retirés par motif × branche ; par code Z × nature × branche ; codes Z SANS verdict au
+# référentiel (quarantaine du redressement) ; identifiants de courts historiques dont les tenues n'ont pas toutes le même sort.
+comptes_redressement <- function(tr){
+  par <- function(d, cols) if(nrow(d) == 0) tibble::as_tibble(stats::setNames(c(replicate(length(cols), character(0), simplify = FALSE), list(integer(0))), c(cols, "n"))) else
+    d |> dplyr::summarise(n = dplyr::n(), .by = dplyr::all_of(cols)) |> dplyr::arrange(dplyr::across(dplyr::all_of(cols)))
+  ret <- tr[tr$statut == "retire", , drop = FALSE]
+  mixtes <- tr |> dplyr::summarise(n_statuts = dplyr::n_distinct(statut), .by = c(branche, id_scenario))
+  list(lignes = nrow(tr), par_statut = par(tr, c("branche", "statut")), retires_par_motif = par(ret, c("branche", "motif")),
+       par_code_z = par(tr[!is.na(tr$code_z), , drop = FALSE], c("branche", "code_z", "statut")),
+       sans_verdict = par(ret[ret$motif %in% MOTIFS_ECART_Z[["hors_referentiel"]], , drop = FALSE], c("branche", "code_z")),
+       non_reconstituables = as.integer(sum(ret$motif %in% MOTIF_NON_RECONSTITUABLE)),
+       ids_statuts_mixtes = as.integer(sum(mixtes$n_statuts > 1)), das_livres_differents_du_tire = as.integer(sum(tr$das_livres_differents_du_tire & tr$statut == "redresse_z_autonome")))
+}
+# Extraits pour l'aval — EXACTEMENT des extraits de la table de traçage :
+#   lignes_comp_redressement  : indices des lignes dont le contenu a changé (redressées + requalifiées) -> scenarios_<C>_comp.parquet ;
+#   retraits_redressement     : les id_scenario retirés, avec motif — la liste de suppression des CRH. Avertissement DANS le fichier (colonne
+#                               note) : chez les courts historiques, 2 tenues partagent un id_scenario (convention v7.1.2).
+lignes_comp_redressement <- function(tr) which(tr$statut %in% c("redresse_z_autonome", "requalifie"))
+NOTE_RETRAITS_COURTS <- "courts historiques : 2 tenues partagent un id_scenario (convention v7.1.2) — un identifiant retiré couvre donc les deux lignes / CRH"
+retraits_redressement <- function(tr){
+  tot <- tr |> dplyr::summarise(lignes_identifiant = dplyr::n(), .by = c(branche, id_scenario))
+  r <- tr[tr$statut == "retire", , drop = FALSE] |> dplyr::summarise(motif = paste(unique(motif), collapse = " | "), code_z = paste(unique(code_z[!is.na(code_z)]), collapse = " "), lignes_retirees = dplyr::n(), .by = c(branche, id_scenario)) |>
+    dplyr::left_join(tot, by = c("branche", "id_scenario")) |> dplyr::arrange(branche, id_scenario)
+  r$retrait <- ifelse(r$lignes_retirees == r$lignes_identifiant, "complet", "PARTIEL (une tenue de cet identifiant reste au livrable : voir la table de traçage)")
+  r$note <- ifelse(r$branche == "court", NOTE_RETRAITS_COURTS, "")
+  r[, c("id_scenario", "branche", "motif", "code_z", "lignes_retirees", "lignes_identifiant", "retrait", "note")]
+}
+# COMPLÉMENT DE REGISTRE : chaque scénario dont l'identité a déménagé est RÉ-INSCRIT sous sa nouvelle identité (id_profil_reinscrit,
+# hash_das_reinscrit), dans un fichier À PART (registre_<C>_redressement_z.parquet, étiquette de campagne <C>_redressement_z) : les inscriptions
+# d'époque ne sont ni modifiées ni réécrites (append-only), les retirés ne sont pas ré-inscrits. Un scénario = un couple (id_profil, hash_das).
+#   - couple déjà au complément (rejeu)             -> ligne existante GARDÉE telle quelle (variante, date) : idempotence ;
+#   - couple déjà au registre sous une AUTRE campagne -> non ré-inscrit, compté (une campagne ultérieure l'a déjà reproduit : doublon constaté) ;
+#   - sinon                                          -> variante numérotée APRÈS la variante maximale de ce profil au registre (les codes Z d'une
+#                                                       même strate partagent un id_profil, Q140 : jamais deux fois le même id_scenario).
+# Retourne list(lignes (le complément entier), correspondance (id_profil, hash_das -> id_scenario, variante), n_nouvelles, n_existantes,
+# n_deja_ailleurs, n_doublons_internes (lignes de C1 qui retombent sur un couple déjà pris par une autre ligne de C1)).
+complement_registre_redressement <- function(tr, apres, registre_lignes, etiquette, date = as.character(Sys.Date())){
+  i <- which(tr$statut == "redresse_z_autonome")
+  cand <- tibble::tibble(id_profil = tr$id_profil_reinscrit[i], hash_das = tr$hash_das_reinscrit[i], branche = tr$branche[i], population = if("population" %in% names(apres)) as.character(apres$population[i]) else NA_character_,
+                         DPEC = tr$DPEC_apres[i], .ord = paste(tr$branche[i], tr$mdp_apres[i], tr$id_scenario[i], tr$tenue[i], sep = "\r"))
+  cand <- cand[order(cand$.ord, method = "radix"), , drop = FALSE]; cle <- function(x) paste(x$id_profil, x$hash_das, sep = "\r")
+  # scénarios distincts : les 2 tenues d'un court historique (même id_scenario, même jeu de DAS) n'en font qu'un — pas un doublon
+  n_scen <- dplyr::n_distinct(paste(tr$branche[i], tr$id_scenario[i], tr$id_profil_reinscrit[i], tr$hash_das_reinscrit[i], sep = "\r"))
+  cand <- cand[!duplicated(cle(cand)), , drop = FALSE]; n_dup <- as.integer(n_scen - nrow(cand))
+  reg <- normaliser_registre(registre_lignes); ex <- reg[reg$campagne == etiquette, , drop = FALSE]; autres <- reg[reg$campagne != etiquette, , drop = FALSE]
+  deja <- cle(cand) %in% cle(ex); ailleurs <- !deja & cle(cand) %in% cle(autres)
+  nv <- cand[!deja & !ailleurs, , drop = FALSE]
+  if(nrow(nv) > 0){
+    vmax <- if(nrow(reg)) tapply(reg$variante, reg$id_profil, max) else numeric(0); base <- unname(vmax[nv$id_profil]); base[is.na(base)] <- 0L
+    nv$variante <- as.integer(base + stats::ave(seq_len(nrow(nv)), nv$id_profil, FUN = seq_along)); nv$id_scenario <- id_scenario_de(nv$id_profil, nv$variante)
+    nv$campagne <- etiquette; nv$diag2 <- NA_character_; nv$date <- date
+  }
+  lignes <- normaliser_registre(dplyr::bind_rows(ex, if(nrow(nv) > 0) nv[, COLONNES_REGISTRE]))
+  list(lignes = lignes, correspondance = lignes[, c("id_profil", "hash_das", "id_scenario", "variante")], n_nouvelles = nrow(nv), n_existantes = as.integer(sum(deja)), n_deja_ailleurs = as.integer(sum(ailleurs)), n_doublons_internes = n_dup)
+}

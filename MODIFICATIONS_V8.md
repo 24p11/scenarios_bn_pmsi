@@ -3374,3 +3374,291 @@ Q128, Q134, Q137.
   que « `codable_mco` » seul cité par l'arbitrage. D'accord ?
 - **Q148** — La suite SQLite rejoue désormais l'identité avec les anciens scripts sur un bras témoin (une extraction et
   un tirage de plus : environ une minute). Acceptable ?
+
+## 30. Arbitrages du compte rendu §29 (2026-12-25) : instruction « C2 sur registre vierge », Q138 à Q148
+
+Arbitrages utilisateur du 2026-12-25 sur le compte rendu du §29. Push de `5035c67` et `ac7ae01` accordé, sous une
+instruction exigée (30.1). Base de départ : `ac7ae01` (passes du §29.16).
+
+### 30.1 L'instruction exigée : le constat « aucun scénario des fixtures Z dans la branche longs de C2 » est instruit
+
+Consigne : « un comportement inexpliqué est l'endroit où se cache un défaut » — rejouer la C2 de la suite sur REGISTRE
+VIERGE ; les scénarios Z des fixtures doivent apparaître, sinon c'est un défaut à corriger avant le push.
+
+**Résultat : ils apparaissent ; la cause « jeux de DAS épuisés par C1 » est prouvée ; aucun défaut.** Test dédié dans
+`tests/test_chaines_sqlite.R` (« INSTRUCTION §30 ») : le registre, le dossier `40_campagnes/C2/` et les exports de C2 sont
+mis de côté, la C2 est rejouée à l'identique (même campagne, mêmes seeds) sur un registre vide, puis tout est restauré et
+vérifié identique (registre, sélection, livrable, empreinte canonique).
+
+| | C2 sous le registre de C1 (la suite) | C2 sur registre vierge |
+|---|---|---|
+| Branche longs | 39 lignes | 42 lignes |
+| dont scénarios de la strate des fixtures Z | 0 | 7 |
+| Profils des fixtures à la sélection | 7 lignes, toutes « recyclé », hash exclus renseignés | 7 lignes, toutes « vierge » |
+
+Les 7 scénarios du registre vierge sont exactement un par groupe de quota de la strate (4 DP : K359 requalifié Z038, O244
+requalifié Z350, N185 sous Z940, Z853 sous Z421 ; 3 codes Z posés : Z038, Z431, Z940 dont celui requalifié depuis Z090), et
+**chacun de leurs couples (`id_profil`, `hash_das`) est déjà au registre de C1** : les séjours de fixture n'admettent qu'un
+jeu de DAS par profil (sur 9 variantes demandées, 1 seule est distincte, même sur registre vierge). Sous registre, ces
+profils sont donc recyclés, leurs variantes nouvelles retombent toutes sur un hash exclu et sont éliminées : c'est
+l'anti-doublon qui fonctionne, pas un trou de la sélection. Le test l'affirme en trois temps : (a) sous registre — profils
+des fixtures tous recyclés, zéro scénario gardé ; (b) sur registre vierge — les 7 scénarios, mêmes (`mdp`, `diag2`,
+`requalif`) qu'en C1 ; (c) leurs (`id_profil`, `hash_das`) ⊂ registre de C1.
+
+Le push de `ac7ae01` a été fait après ce résultat. **Constat** : `5035c67` était déjà sur `origin/main` (la branche locale
+n'avait qu'un commit d'avance) ; seul `ac7ae01` restait à pousser.
+
+### 30.2 Ce qui change, arbitrage par arbitrage
+
+- **Q144 VALIDÉE** — empreinte canonique des longs `52ba5b921d0d9c90` : `CLAUDE.md` §3 mis à jour (l'ancienne valeur y
+  reste citée comme repère historique).
+- **Q138 ACTÉE** — `SEUIL_PIVOT` pour `ref_z_autonomes` : aucun changement de code.
+- **Q139 ACTÉE** — une ligne en `config.R` (bloc PROFIL) et à `RUN.md` : seule la sélection nominale (`quota_dp_fixe`)
+  garantit les quotas par code Z ; les modes secondaires ne font d'équité pour aucun code.
+- **Q140 ACCORD** — note au méta du livrable (`contrat_diag2$note`, `notes_familles$diagnostics`) : pour les Z autonomes le
+  code Z se lit dans `mdp`, pas dans l'identifiant ; `id_profil` commun aux Z d'une strate, `hash_das` incluant le Z.
+- **Q141 ACTÉE** — `requalif` passe de la famille « traçabilité » à la famille **audit** (`FAMILLES_COLONNES`, note de
+  colonne, `RUN.md`, `VISITE_GUIDEE.md`). Effet : l'ORDRE des colonnes du livrable change (ordre par familles), pas leur
+  contenu.
+- **Q142 ACTÉE** — `appliquer_das_obligatoire` valide le code contre le kit AVANT ajout : non admis en DAS → repli vers
+  l'ancêtre codable (`ancetre_codable_kit`, la règle du §28) ; sans ancêtre → non ajouté et compté. `habiller_admin` reçoit
+  le kit (argument `ik`), passé par `etape_habillage_longs` et `etape_tirage_courts` ; une ligne de console chiffre les
+  replis et les non-ajouts (`texte_das_obligatoire_kit`).
+- **Q143 RÉVISÉE** — C1 ne reste pas sous l'ancienne règle : chantier dédié, §31.
+- **Q145 ACTÉE** — `typologie_sejour` : les deux règles qui visent un code Z (« Séance polysomno » Z04801, « Séance
+  chimiothérapie simple adulte » Z511) lisent le `mdp` quand il porte un code (`mdp`, à défaut `mdp_pose`), et `diag2`
+  sinon — ancienne et nouvelle génération couvertes. La typologie des longs (mode campagne) et des courts est recalculée
+  APRÈS l'habillage, puisque c'est la tenue qui apporte le `mdp`.
+- **Q146 ACTÉE** — l'ancien `prep_data` de `utils.R` est supprimé (le fichier reste ; note en place ; git garde
+  l'historique, dernier état au commit `ac7ae01`).
+- **Q147 ACCORD**, **Q148 ACCEPTABLE** — aucun changement.
+- **Q120 à Q128, Q134, Q137** — restent ouvertes : les 25 codes en quarantaine attendent les verdicts du médecin DIM, qui
+  arriveront par une nouvelle version de `z_sans_dr.csv`, jamais par du code.
+
+### 30.3 Empreinte canonique des longs : dit AVANT, inchangée
+
+Aucun de ces arbitrages ne doit faire bouger `52ba5b921d0d9c90`, et c'est écrit ici avant les passes : (Q145) la base
+fictive n'a aucun GHM de la CMD 28 — les deux règles de séance ne s'appliquent à aucune ligne, la typologie recalculée après
+l'habillage rend les mêmes classes ; (Q141) seul l'ordre des colonnes change, et l'empreinte trie les colonnes par nom ;
+(Q142) le kit fixture neutre admet Z350 en DAS — aucun repli. Les passes le confirment (30.5) : valeur inchangée, 39 lignes
+× 38 colonnes, avec et sans arrow.
+
+### 30.4 Écarts
+
+- **Q142, colonne `das_obligatoire`** : quand le code est replié, la colonne porte le code RÉELLEMENT imposé (l'ancêtre) ;
+  sans ancêtre elle est vidée. Sans cela le contrôle du livrable « tout `das_obligatoire` figure dans les DAS » rougirait
+  sur une décision assumée. Le code d'origine reste lisible dans `requalif`. Le compte des non-ajouts est sur la console de
+  l'habillage, pas au rapport (Q152).
+- **Q145, périmètre** : la règle est appliquée là où le `mdp` est connu — livrable des longs en mode campagne, courts,
+  adoption, redressement. Elle ne l'est PAS (a) à la sélection : le catalogue, les plafonds de classe et le DPEC inscrit au
+  registre sont calculés avant l'habillage, donc sans `mdp` (Q149) ; (b) dans les modes historiques de sélection, laissés
+  tels quels pour l'identité avec les anciens scripts (Q151).
+- **Q145, requalifiés** : un séjour requalifié depuis Z04801 (`mdp` = 'DP', maladie en `diag2`, `requalif` = Z04801) n'est
+  plus une « Séance polysomno » : la règle lit `mdp` / `diag2`, pas `requalif` (Q150).
+
+### 30.5 Tests et vérifications
+
+Tests ajoutés. Helpers (+4) : Q142 (repli, non-ajout compté, colonne, contrôle vert) ; Q142 à l'habillage (kit passé,
+console) ; Q145 (nouvelle et ancienne génération, hors CMD 28 inchangé, requalifié) ; Q139 / Q140 / Q146. L'assertion du
+dictionnaire des colonnes est mise à jour (Q141 : audit). SQLite (+1) : l'instruction 30.1.
+
+Passes sur copie figée du commit `45285bb` (2026-12-25) :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 436 assertions vertes | 439 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 235 assertions vertes | 235 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 102 scénarios (255 longs, 1 847 courts), `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts | idem |
+
+Empreinte canonique des longs : `52ba5b921d0d9c90`, inchangée dans les deux modes. `tests/ancien_20260914/` intact.
+
+### 30.6 Questions (aucune action non autorisée)
+
+- **Q149** — Q145 et la sélection : la classe DPEC du catalogue — celle des plafonds de classe et celle inscrite au
+  registre — est calculée avant que la tenue (`mdp`) soit connue. Pour un séjour de CMD 28 dont le `mdp` est Z511 ou Z04801,
+  le livrable porte donc la classe Q145 et le registre l'ancienne lecture (« Séances simples »). Faut-il les aligner, et
+  comment (le `mdp` n'existe pas à la sélection, sauf pour les Z autonomes) ? À regarder avec la mesure du poste réel.
+- **Q150** — Un séjour requalifié depuis Z04801 n'est plus classé « Séance polysomno ». Voulu, ou la typologie doit-elle
+  aussi lire `requalif` ?
+- **Q151** — Modes historiques de sélection : la typologie n'y est pas recalculée après l'habillage (identité avec les
+  anciens scripts). D'accord ?
+- **Q152** — Q142 : (a) la colonne `das_obligatoire` réécrite avec le code réellement imposé, vidée sans ancêtre — est-ce
+  ce que vous voulez ? (b) le compte des non-ajouts est sur la console de l'habillage : faut-il une ligne au rapport de
+  finalisation et au méta ?
+
+## 31. Chantier « redressement de C1 sous la nouvelle nomenclature Z »
+
+Brief du 2026-12-25 (partie 2). Base de départ : `45285bb` (passes du §30.5). Réutilise `construire_mdp_diag2` et les
+référentiels du §29 : aucune règle d'arbitrage nouvelle dans le code.
+
+### 31.1 Contexte de doctrine
+
+C1 est une tranche permanente du corpus final : l'union C1 + C2 + … doit être juste et sans doublon. Or (a) ses lignes
+« Z traité comme maladie » (de l'ordre de 41 700) sont les exemples fautifs que la revue clinique a condamnés, et (b) les
+identités ont déménagé : les profils Z de C1 sont inscrits au registre sous leur identité d'époque (`diag2` = le Z) alors
+que les campagnes futures portent la nouvelle (`diag2` vide, le Z dans `mdp`) — sans ré-inscription, C2 pourrait reproduire
+les scénarios Z de C1 en doublons invisibles. Le redressement répare le contenu ET rebranche C1 à l'anti-doublon.
+
+Propriété qui rend tout calculable SANS BASE, depuis le livrable seul : sous l'ancienne règle, `mdp` = 'DP' et `diag2` = Z
+équivaut à « DP en Z sans DR », et (`mdp` = Z, `diag2` = X) à « DP en Z avec le DR X ». `dp_dr_ancienne_regle` est
+l'inverse exact de l'ancienne règle de `prep_data` (relue dans l'historique, commit `5035c67`).
+
+### 31.2 `etape_redresser_campagne(campagne = "C1")` — sans base, idempotente, les deux branches
+
+Briques pures dans `helpers.R` (section O), entrées / sorties dans `etapes.R` (section 3bis). Déroulé :
+
+1. **Garde-fou de génération** (`generation_livrable_z`) : le livrable doit être de l'ancienne règle. Signes de la
+   nouvelle : `diag2` vide, `requalif` ou `das_obligatoire` renseignée, `contrat_diag2` au méta ; ou un `mdp` en code hors
+   chapitre XXI. Sinon stop explicite nommant le motif ; rien n'est écrit.
+2. **Inscription au registre** exigée (la campagne doit y être) ; sinon stop, rien n'est écrit.
+3. **Archive, AVANT toute écriture** : `scenarios_C1_avant_redressement_z.parquet` et son méta, copiés à côté (dates
+   conservées ; la forme en parts est prévue par le code mais n'est pas exercée par la suite). Jamais ré-écrasée. **Tout rejeu repart de l'archive** — c'est ce qui rend l'étape
+   idempotente et rejouable sous une nouvelle version de `z_sans_dr.csv`.
+4. **Chaque ligne passée au référentiel des verdicts** (`redresser_livrable_z`) :
+
+| Statut | Cas de la règle | Ce que devient la ligne | Statut CRH |
+|---|---|---|---|
+| `conforme` | DP hors Z ; DP en Z avec un DR admis (maladie, ou Z admis en DR) | INCHANGÉE, toutes colonnes | CRH valide |
+| `redresse_z_autonome` | Z autonome ; Z03 / Z04 sans maladie ; surveillance d'un transplanté (S2) | `mdp` = le Z, `diag2` vide, lettre « 0 » là où elle est portée, typologie recalculée (Q145) ; S2 : `mdp` = le Z94, `requalif` = le Z d'origine | CRH à refaire |
+| `requalifie` | requalifiable avec maladie valide | `mdp` = 'DP', `diag2` inchangé, `requalif` = le Z d'origine, `das_obligatoire` validé contre le kit et ajouté à la liste livrée, `nb_das` recalculé, typologie recalculée | CRH à refaire |
+| `retire` | écartable (DR requis absent, DR symptôme, double Z non admis, quarantaine, à arbitrer, DR hors champ, requalification sans maladie) ; code Z sans verdict ; couple non reconstituable | RETIRÉE du livrable | CRH à retirer |
+
+   `id_profil`, `id_scenario`, `variante` et `hash_das` tels qu'enregistrés : inchangés partout dans le fichier (hash au
+   tiré, §28).
+5. **Complément de registre** (31.4).
+6. **Livrable réparé** `scenarios_C1.parquet` (le seul qui fasse foi), au schéma du livrable (deux colonnes de plus :
+   `requalif`, `das_obligatoire`). Méta : `origine = redressement` (l'origine d'avant gardée dans
+   `origine_avant_redressement`), règle, signature et empreintes des référentiels, kit, comptes par nature et par branche,
+   retirés par motif, par code Z, quarantaine, registre, contrôles, fichiers ; il référence l'archive (« comparaison et
+   audit uniquement — ne jamais livrer ni ré-inscrire ») et rappelle que l'ancienne version est de toute façon reproductible
+   à l'identique (seed et sources au méta d'adoption, conservé dans le méta de l'archive).
+7. **Table de traçage** `tracage_redressement_z_C1.csv` — le document maître : une ligne par ligne du livrable d'origine
+   (`id_scenario`, `branche`, `tenue`), `statut`, `statut_crh`, `motif`, `code_z`, action du référentiel, colonnes avant /
+   après (`mdp`, `diag2`, DPEC, TPEC, `nb_das`, liste de DAS, `requalif`, `das_obligatoire`), identité enregistrée et
+   identité ré-inscrite (`id_profil_reinscrit`, `hash_das_reinscrit`, `id_scenario_reinscrit`, `variante_reinscrite`).
+8. **Deux extraits pour l'aval** (l'équipe génération travaille en delta), exactement des extraits de la table de traçage :
+   `scenarios_C1_comp.parquet` — uniquement les lignes redressées et requalifiées, version corrigée, format exact du
+   livrable, méta « extrait du redressement, pas une campagne — aucune inscription propre au registre » ;
+   `retraits_C1.csv` — les `id_scenario` retirés, motif, code Z, lignes retirées / lignes de l'identifiant, et
+   l'avertissement DANS le fichier (colonne `note`) : chez les courts historiques, 2 tenues partagent un `id_scenario`.
+9. **Rapport** `rapport_redressement_z_C1.txt` : volumes par verdict et par branche, retirés par motif, par code Z,
+   quarantaine du redressement, complément de registre, contrôles.
+
+`etat_pipeline` ne liste pas l'archive ni l'extrait comme des campagnes. `etape_adopter_campagne` refuse déjà d'écraser un
+livrable dont l'origine n'est pas « adoption » : un C1 redressé ne peut pas être ré-adopté par mégarde.
+
+### 31.3 Quarantaine du redressement : comptée, jamais devinée
+
+- **Code Z sans verdict au référentiel** : la ligne est retirée, sous le motif de la règle (« DP en Z absent du
+  référentiel »), comptée à part au rapport et au méta (`quarantaine_du_redressement`). Un nouvel arbitrage du médecin DIM
+  arrive par une nouvelle version de `z_sans_dr.csv` ; le redressement se rejoue alors depuis l'archive.
+- **`mdp` vide sur un `diag2` en Z** : le couple (DP, DR) n'est pas reconstituable (DP en Z sans DR, ou DR en Z d'un double
+  Z ?). Ligne retirée, motif propre, comptée à part. Sur un `diag2` hors Z, un `mdp` vide se lit comme 'DP' (la règle est
+  alors l'identité) et la ligne est conforme, inchangée.
+
+### 31.4 Le complément de registre
+
+Chaque scénario dont le `diag2` devient vide est RÉ-INSCRIT sous sa nouvelle identité : `id_profil` par les recettes
+INCHANGÉES (`id_v1` sur pivots + graine, `id_courts_v1` sur les pivots, `diag2` vide normalisé en chaîne vide) ; `hash_das`
+recalculé avec le Z inclus (`hash_das_de`, règle du §29). Les retirés, les requalifiés et les conformes ne sont pas
+ré-inscrits (les requalifiés gardent leur profil : `diag2` était déjà la maladie).
+
+- **Fichier à part** : `registre_C1_redressement_z.parquet`, étiquette de campagne `C1_redressement_z`. `registre_C1.parquet`
+  n'est jamais réécrit : les inscriptions d'époque restent, octet pour octet.
+- **Append-only et idempotent** : un couple (`id_profil`, `hash_das`) déjà au complément garde sa ligne (variante, date) ;
+  rien n'est jamais retiré du complément, même si une version suivante du référentiel ne redresse plus ce scénario.
+- **Variantes** : numérotées après la variante maximale du profil au registre. Les Z d'une même strate partagent un
+  `id_profil` (Q140) : garder les numéros d'époque donnerait deux fois le même `id_scenario`.
+- **Garde** : avant de calculer une nouvelle identité, la recette doit REDONNER l'`id_profil` enregistré à partir des
+  colonnes du livrable ; sinon l'étape s'arrête sans rien écrire.
+- **Déjà pris** : un couple déjà inscrit sous une autre campagne n'est pas ré-inscrit (compté : une campagne ultérieure a
+  déjà reproduit ce scénario) ; deux lignes de C1 qui retombent sur le même couple ne font qu'une inscription (comptées).
+
+### 31.5 Écarts (au brief)
+
+- **Grain de la table de traçage** : la ligne du livrable, pas l'`id_scenario`. Chez les courts historiques, deux tenues
+  partagent un identifiant et peuvent porter des `mdp` différents, donc des verdicts différents. `retraits_C1.csv` reste
+  au grain de l'identifiant et signale un retrait PARTIEL quand une tenue du même identifiant reste au livrable (Q158).
+- **Surveillance d'un transplanté (S2)** : classée `redresse_z_autonome` (son `diag2` devient vide, son identité déménage,
+  elle est ré-inscrite) bien que la règle la nomme « requalifié » ; elle porte `requalif` (Q156).
+- **Conformes et typologie** : « conformes inchangées » est pris à la lettre, typologie comprise. Une conforme dont la
+  classe différerait sous Q145 (CMD 28, `mdp` = Z511 avec un cancer en `diag2`) garde sa classe d'époque ; elles sont
+  comptées au rapport et au méta, à titre informatif (Q157).
+- **Hash ré-inscrit** : calculé sur le code Z + les DAS LIVRÉS — seule matière disponible sans base. Pour un scénario dont
+  la liste livrée diffère de la liste tirée (token « NA » retiré ou DAS replié au kit à l'adoption, §27 / §28), ce n'est
+  pas le hash « au tiré » ; ces scénarios sont comptés (Q154).
+- **Lettre** : « 0 » posée sur les lignes redressées là où la colonne est portée (elle dérive de `diag2`).
+- **Kit et `mdp`** : le `mdp` d'un Z autonome redressé n'est pas validé contre le kit (à la sélection d'une campagne
+  nouvelle il le serait) ; le contrôle du livrable le compte (`mdp_hors_kit`, informatif) (Q159).
+- **Noms de fichiers choisis** (le brief ne les fixait pas) : `tracage_redressement_z_<C>.csv`,
+  `rapport_redressement_z_<C>.txt`, `registre_<C>_redressement_z.parquet` ; CSV en UTF-8, séparateur virgule (Q162).
+
+### 31.6 Tests
+
+**Helpers (+11), fixture « C1 ancienne règle » construite à la main, un cas de chaque verdict dans chaque branche**
+(17 lignes longues, 20 courtes) : reconstitution du couple (DP, DR) ; garde-fou de génération ; comptes exacts (longs 3 / 3
+/ 2 / 9, courts 4 / 5 / 2 / 9) et union sans recouvrement ; conformes inchangées bit à bit, identifiants et hash
+enregistrés inchangés partout ; Z autonomes redressés (dont S2 et la séance polysomno, Q145) ; requalifiés (Z350 ajouté,
+`nb_das` 2 → 3, hash inchangé) ; retirés motif par motif et quarantaine ; **nouvelles identités en valeurs figées,
+calculées hors R (sha256)** — longs `70c14b3c46564242` (`diag2` = Z431) et `6078c7938febd822` (Z940) → `4d10f12df41fcd35`,
+courts `kac29f23191476b4` → `kef7e4c8ae5b0cab`, hash avec le Z `04a5b441035f06c4` (Z431), `f251beeba6cf27e9` (Z038),
+`1369e46b6704f4b8` (Z940) ; complément de registre (variantes disjointes sous l'identifiant commun, 2 tenues = 1
+scénario) ; idempotence et append-only du complément ; extraits = extraits de la table de traçage, retrait partiel.
+
+**SQLite (+9), l'étape de bout en bout, sans base.** Fixture : le livrable C1 de la suite — tiré sous la NOUVELLE règle,
+avec les fixtures Z dans les deux branches — est ramené à l'ancienne règle (l'inverse exact : Z autonome → `mdp` 'DP',
+`diag2` = le Z ; requalifié → `mdp` = le Z d'origine, Z350 retiré des DAS ; S2 → `mdp` = Z090, `diag2` = Z940 ; identités
+d'époque recalculées par les recettes), plus une ligne par motif d'écart et une non reconstituable dans chaque branche.
+Exports et registre isolés. Assertions : archive identique à l'existant (empreinte de fichier) ; comptes exacts par nature
+et par branche ; **aller-retour** — le livrable réparé redonne, ligne à ligne et colonne par colonne, le contenu que la
+nouvelle règle produit nativement ; assertions existantes du livrable (zéro DAS hors kit, zéro NA d'habillage, DAS
+obligatoires présents) ; **complément de registre sous les bonnes identités** — chaque scénario redressé est ré-inscrit
+sous exactement l'(`id_profil`, `hash_das`) que la nouvelle règle lui donne nativement, c'est-à-dire celui sous lequel une
+campagne future le tirerait ; extraits ; idempotence (mêmes empreintes de fichiers, archive et complément non réécrits,
+tableau de bord) ; garde-fous (nouvelle génération, archive manquante, campagne non inscrite, livrable absent, adoption
+refusée sur un livrable redressé).
+
+### 31.7 Vérifications
+
+Passes finales, sur copie figée du dépôt (2026-12-25) :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 447 assertions vertes | 450 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 244 assertions vertes | 244 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 102 scénarios (255 longs, 1 847 courts), `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts | idem |
+
+Empreinte canonique des longs : `52ba5b921d0d9c90`, inchangée (le redressement n'est appelé par aucune étape du tirage ;
+dit ici avant les passes, confirmé par elles). Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test : intactes.
+`tests/ancien_20260914/` intact. La démo et les notebooks n'exercent pas le redressement (outil d'exception, comme
+l'adoption).
+
+**Non vérifié** : l'étape n'a jamais tourné sur le vrai C1 (poste sécurisé). Les volumes réels — dont les « 41 700 » —,
+la part des `mdp` vides sur `diag2` en Z, des jeux de DAS livrés différents du tiré et des identifiants de courts à
+tenues de sort différent ne seront connus qu'à ce moment-là ; le rapport les chiffre tous.
+
+### 31.8 Questions (aucune action non autorisée)
+
+- **Q153** — Complément de registre dans un fichier À PART, sous l'étiquette `C1_redressement_z` (et non une extension de
+  `registre_C1.parquet`) : le registre compte alors une « campagne » de plus au tableau de bord, et
+  `etape_oublier_campagne("C1")` n'oublie pas le complément (il s'oublie sous sa propre étiquette). Est-ce la forme voulue ?
+- **Q154** — Hash ré-inscrit calculé sur les DAS LIVRÉS (pas tirés). Une campagne future hache ses DAS tirés, tous au kit :
+  pour un scénario de C1 dont un DAS a été replié à l'adoption, c'est bien la liste livrée qu'elle pourrait reproduire.
+  Confirmez-vous ce choix ?
+- **Q155** — Les scénarios ré-inscrits reçoivent une variante nouvelle (après la variante maximale du profil), donc un
+  `id_scenario_reinscrit` qui ne reprend pas le numéro d'époque ; le livrable garde l'ancien. D'accord ?
+- **Q156** — Surveillance d'un transplanté (Z08 / Z09 × Z94) classée « redressé Z autonome » avec `requalif` renseigné.
+  Faut-il un cinquième statut ?
+- **Q157** — Conformes dont la classe DPEC différerait sous Q145 : laissées telles quelles et comptées. Faut-il les
+  re-typer (elles deviendraient des lignes modifiées, donc des CRH à refaire) ?
+- **Q158** — Courts historiques dont les deux tenues n'ont pas le même sort : retrait signalé PARTIEL, une tenue reste au
+  livrable. Préférez-vous retirer l'identifiant entier dès qu'une tenue est retirée ?
+- **Q159** — (a) `mdp` vide sur un `diag2` en Z : retirée faute de pouvoir reconstituer le couple. D'accord ? (b) Le
+  `mdp` d'un Z autonome redressé non admis au kit en position DP : gardé et compté ; faut-il le retirer ?
+- **Q160** — L'étape n'a pas de chunk dans `03_outils_maintenance.Rmd` (elle s'appelle à la main, comme indiqué à
+  `RUN.md`). En voulez-vous un, à côté de l'adoption ?
+- **Q161** — Doublons internes : deux lignes de C1 qui, redressées, portent la même nouvelle identité et le même jeu de
+  DAS sont inscrites une fois et comptées, mais restent toutes deux au livrable. Faut-il en retirer une ?
+- **Q162** — Noms et format des fichiers nouveaux (31.5) : conviennent-ils à l'équipe aval (séparateur virgule, UTF-8) ?
