@@ -2339,16 +2339,18 @@ etape_redresser_campagne <- function(campagne = "C1"){
   stop_registre <- function() if(nrow(reg_c) == 0) stop("etape_redresser_campagne : la campagne " %+% campagne %+% " n'est pas inscrite au registre (" %+% DIR_REGISTRE() %+% ") : le redressement rebranche une campagne INSCRITE à l'anti-doublon. Rien n'est écrit.", call. = FALSE)
   stop_generation <- function(g, quoi) stop("etape_redresser_campagne : ", quoi, " n'est PAS de la génération attendue (ancienne règle mdp / diag2) : ", paste(g$motifs, collapse = " ; "),
                                             ". Le redressement ne s'applique qu'à une campagne tirée AVANT la règle du référentiel Z sans DR (journal §29) ; rien n'est écrit.", call. = FALSE)
-  # Garde-fou du complément (§32, partie 4) : une campagne inscrite APRÈS le complément précédent a été tirée CONTRE lui (ses couples lui étaient exclus)
+  # Garde-fou du complément (§32, partie 4) : une campagne inscrite APRÈS le complément précédent a été tirée CONTRE lui (ses couples lui étaient exclus).
+  # Q166 actée (§33) : le MÊME JOUR, l'ordre ne se devine pas (les dates d'écriture des fichiers ne survivent pas à une recopie) -> arrêt SYSTÉMATIQUE.
+  # Un arrêt de trop coûte une question ; un arrêt manqué coûte l'anti-doublon.
   stop_complement <- function(){ if(!file.exists(f_reg)) return(invisible())
     prec <- reg$lignes[reg$lignes$campagne == etiquette, , drop = FALSE]; d_prec <- if(nrow(prec)) max(as.character(prec$date)) else as.character(as.Date(file.info(f_reg)$mtime))
     post <- character(0)
     for(f in reg$fichiers[!basename(reg$fichiers) %in% c(basename(f_reg), nom_registre(campagne))]){
       l <- normaliser_registre(arrow::read_parquet(f)); if(nrow(l) == 0 || all(grepl(SUFFIXE_REGISTRE_REDRESSEMENT %+% "$", l$campagne))) next
-      d_f <- max(as.character(l$date)); if(d_f > d_prec || (d_f == d_prec && file.info(f)$mtime > file.info(f_reg)$mtime)) post <- c(post, paste(sort(unique(l$campagne)), collapse = ", "))
+      d_f <- max(as.character(l$date)); if(d_f >= d_prec) post <- c(post, paste(sort(unique(l$campagne)), collapse = ", "))
     }
-    if(length(post)) stop("etape_redresser_campagne : la ou les campagnes ", paste(post, collapse = " ; "), " ont été inscrites au registre APRÈS le complément de ré-inscription précédent (", basename(f_reg), ", du ", d_prec,
-                          ") : elles ont été tirées CONTRE ce complément. Le régénérer en bloc pourrait retirer des couples dont leur anti-doublon a dépendu, ou en ajouter qu'elles ont déjà produits. ",
+    if(length(post)) stop("etape_redresser_campagne : la ou les campagnes ", paste(post, collapse = " ; "), " ont été inscrites au registre LE MÊME JOUR que le complément de ré-inscription précédent, ou APRÈS lui (", basename(f_reg), ", du ", d_prec,
+                          ") : elles ont été — ou ont pu être, le même jour (l'ordre ne se devine pas : arrêt systématique, Q166) — tirées CONTRE ce complément. Le régénérer en bloc pourrait retirer des couples dont leur anti-doublon a dépendu, ou en ajouter qu'elles ont déjà produits. ",
                           "QUESTION à trancher avant de relancer (arbitrage humain) : que deviennent ces campagnes — re-tirage, ou maintien du complément précédent ? Rien n'est écrit.", call. = FALSE)
   }
   if(deja){
@@ -2416,7 +2418,8 @@ etape_redresser_campagne <- function(campagne = "C1"){
                comptes = comptes, retires_par_motif = en_liste(cp$retires_par_motif), par_code_z = en_liste(cp$par_code_z),
                quarantaine_du_redressement = list(codes_z_sans_verdict = en_liste(cp$sans_verdict), couples_non_reconstituables = cp$non_reconstituables,
                                                   note = "codes Z rencontrés SANS verdict au référentiel, et mdp vides sur un diag2 en Z : lignes retirées, comptées, JAMAIS devinées — un nouvel arbitrage du médecin DIM arrive par une nouvelle version de z_sans_dr.csv, le redressement se rejoue alors depuis l'archive"),
-               arbitrages_2026_12_28 = list(retraits_conservateurs_lignes = cp$retraits_conservateurs, doublons_du_redressement_lignes = cp$doublons_du_redressement, z_autonomes_hors_kit_lignes = cp$z_hors_kit,
+               arbitrages_2026_12_28 = list(codes_origine_das_obligatoire_absents_du_livrable = lapply(seq_len(nrow(cp$codes_origine_perdus)), function(i) as.list(cp$codes_origine_perdus[i, ])),   # Q169 (§33) : par code
+                                            retraits_conservateurs_lignes = cp$retraits_conservateurs, doublons_du_redressement_lignes = cp$doublons_du_redressement, z_autonomes_hors_kit_lignes = cp$z_hors_kit,
                                             surveillance_d_un_transplante_lignes = cp$surveillance_transplante, conformes_retypees_lignes = cp$retypees,
                                             note = "Q158 : identifiant retiré EN ENTIER dès qu'une de ses tenues l'est (retrait conservateur) ; Q161 : de deux scénarios de même nouvelle identité et même jeu de DAS, seul celui de plus petit numéro de variante reste ; Q159 : Z autonome dont le mdp n'est pas admis au kit en position de DP -> retiré ; Q156 : surveillance d'un transplanté (Z08 / Z09 × Z94, le Z94 prend le mdp) comptée parmi les redressées, sans statut propre ; Q157 : conformes dont seule la classe DPEC / TPEC change sous Q145 = « retypé, contenu inchangé », CRH valides"),
                identifiants = "id_profil, id_scenario, variante et hash_das tels qu'enregistrés : INCHANGÉS partout dans le fichier (hash au tiré, §28). Pour les lignes redressées en Z autonome (diag2 vide), le code Z se lit dans mdp, pas dans l'identifiant ; leur nouvelle identité est au complément de registre et dans la table de traçage, qui porte la correspondance complète époque <-> ré-inscrite (id_profil ET id_scenario)",
@@ -2467,6 +2470,10 @@ etape_redresser_campagne <- function(campagne = "C1"){
               "zéro DAS hors kit : " %+% (if(das_hk == 0) "VERT" else "ROUGE (" %+% das_hk %+% ")  <- ANOMALIE"),
               sprintf("NA d'habillage (lignes) : longs avant = %d, après = %d ; courts avant = %d, après = %d (le redressement n'en ajoute aucun)", na_hab$long$avant, na_hab$long$apres, na_hab$court$avant, na_hab$court$apres),
               ligne_das_obligatoire_regle_z("redressement", r$das_obligatoire),
+              # Q169 actée (§33) : le code d'origine d'un DAS obligatoire replié ou non ajouté n'est plus dans le livrable — compté PAR CODE, tracé (das_obligatoire_regle / _sort)
+              if(nrow(cp$codes_origine_perdus) == 0) "codes d'origine de DAS obligatoire absents du livrable (repliés au kit, ou non ajoutés faute d'ancêtre codable) : aucun" else
+                c("codes d'origine de DAS obligatoire ABSENTS du livrable, PAR CODE (lignes du livrable réparé ; lisibles dans la table de traçage, colonnes das_obligatoire_regle et das_obligatoire_sort) :",
+                  sprintf("   %-6s code voulu %-8s -> %-8s : %d ligne(s) — %s", cp$codes_origine_perdus$branche, cp$codes_origine_perdus$das_obligatoire_regle, ifelse(is.na(cp$codes_origine_perdus$das_obligatoire), "(rien)", cp$codes_origine_perdus$das_obligatoire), cp$codes_origine_perdus$n, cp$codes_origine_perdus$das_obligatoire_sort)),
               "typologie (Q145) recalculée sur les lignes redressées et requalifiées ; conformes dont seule la classe change : retypées (tableau B), CRH valides",
               "", "TOTAL anomalies (DAS hors kit après redressement) = " %+% das_hk)
   writeLines(lignes, FICHIER_RAPPORT_REDRESSEMENT(campagne)); cat(lignes, sep = "\n")

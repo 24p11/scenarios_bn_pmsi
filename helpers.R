@@ -2844,6 +2844,9 @@ MOTIF_Z_HORS_KIT           <- "Z autonome non admis au kit en position de DP (r�
 MOTIF_RETRAIT_CONSERVATEUR <- "retrait conservateur : une autre tenue du même identifiant est retirée (identifiant retiré en entier)"            # Q158
 MOTIF_DOUBLON_REDRESSEMENT <- "doublon né du redressement : même nouvelle identité et même jeu de DAS qu'un scénario gardé (plus petit numéro de variante)"   # Q161
 MOTIFS_REDRESSEMENT <- c(MOTIF_NON_RECONSTITUABLE, MOTIF_Z_HORS_KIT, MOTIF_RETRAIT_CONSERVATEUR, MOTIF_DOUBLON_REDRESSEMENT)
+# Q169 actée (2026-12-28, journal §33) — sort du code qu'un DAS obligatoire VOULAIT imposer (affection d'un bilan préopératoire Z04802, Z35 d'une obstétrique
+# requalifiée), une fois validé contre le kit : colonne das_obligatoire_sort de la table de traçage, à côté du code voulu (das_obligatoire_regle).
+SORTS_DAS_OBLIGATOIRE <- c(impose = "imposé tel quel", replie = "replié vers l'ancêtre codable du kit (code d'origine absent du livrable)", non_ajoute = "non ajouté : hors kit, sans ancêtre codable (code d'origine absent du livrable)")
 SUFFIXE_REVUE_VERDICTS_Z <- "revue_verdicts_z"   # liste de travail des arbitrages futurs (§32, partie 5)
 # (DP, DR) d'ORIGINE d'une ligne de l'ancienne génération — l'inverse exact de l'ancienne règle (prep_data d'avant le §29) :
 #   DR vide          -> mdp = 'DP', diag2 = le DP          => mdp 'DP'      : dp = diag2, dr = vide (pour un DP hors Z le DR est perdu : sans effet) ;
@@ -2904,7 +2907,10 @@ redresser_livrable_z <- function(df, doctrine, ik = NULL, typo = NULL){
   if(any(conf & (res$mdp != mdp0 | !meme_code(res$diag2, d$diag2)))) stop("redresser_livrable_z : une ligne conforme ne redonne pas son (mdp, diag2) d'origine (défaut de la reconstitution).", call. = FALSE)
   chg <- statut %in% c("redresse_z_autonome", "requalifie")
   d$mdp[chg] <- res$mdp[chg]; d$diag2[chg] <- res$diag2[chg]; d$requalif[chg] <- res$requalif[chg]; d$das_obligatoire[chg] <- res$das_obligatoire[chg]
+  obl_regle <- rep(NA_character_, n); obl_regle[chg] <- res$das_obligatoire[chg]   # Q169 actée (§33) : le code VOULU par la règle, avant validation contre le kit
   ro <- appliquer_das_obligatoire(d[chg, , drop = FALSE], ik); d[chg, ] <- ro$df
+  # Q169 : sort du code voulu — jamais invisible. Replié ou non ajouté : le code d'origine n'est plus dans le livrable ; il reste dans la table de traçage.
+  obl_sort <- ifelse(is.na(obl_regle), NA_character_, ifelse(is.na(d$das_obligatoire), SORTS_DAS_OBLIGATOIRE[["non_ajoute"]], ifelse(meme_code(obl_regle, d$das_obligatoire), SORTS_DAS_OBLIGATOIRE[["impose"]], SORTS_DAS_OBLIGATOIRE[["replie"]])))
   # Q159 (b) : le mdp d'un Z autonome se valide contre le kit comme à la sélection d'une campagne nouvelle (dp_admis_kit, Q147) — sinon retiré
   hk <- statut == "redresse_z_autonome" & !is.null(ik) & !dp_admis_kit(d$mdp, ik)
   statut[hk] <- "retire"; motif[hk] <- MOTIF_Z_HORS_KIT
@@ -2954,10 +2960,10 @@ redresser_livrable_z <- function(df, doctrine, ik = NULL, typo = NULL){
                        statut = statut, statut_crh = unname(STATUT_CRH_REDRESSEMENT[statut]), motif = motif, code_z = code_z, action = res$action,
                        surveillance_transplante = statut == "redresse_z_autonome" & !is.na(d$requalif),
                        mdp_avant = col(avant, "mdp"), diag2_avant = col(avant, "diag2"), DPEC_avant = col(avant, "DPEC"), TPEC_avant = col(avant, "TPEC"), nb_das_avant = col(avant, "nb_das"), diagnostic_associes_avant = col(avant, "diagnostic_associes"),
-                       mdp_apres = col(d, "mdp"), diag2_apres = col(d, "diag2"), requalif = col(d, "requalif"), das_obligatoire = col(d, "das_obligatoire"), DPEC_apres = col(d, "DPEC"), TPEC_apres = col(d, "TPEC"), nb_das_apres = col(d, "nb_das"), diagnostic_associes_apres = col(d, "diagnostic_associes"),
+                       mdp_apres = col(d, "mdp"), diag2_apres = col(d, "diag2"), requalif = col(d, "requalif"), das_obligatoire = col(d, "das_obligatoire"), das_obligatoire_regle = obl_regle, das_obligatoire_sort = obl_sort, DPEC_apres = col(d, "DPEC"), TPEC_apres = col(d, "TPEC"), nb_das_apres = col(d, "nb_das"), diagnostic_associes_apres = col(d, "diagnostic_associes"),
                        id_profil = as.character(d$id_profil), variante = col(d, "variante"), hash_das = as.character(d$hash_das), id_profil_reinscrit = idp, hash_das_reinscrit = hsh,
                        das_livres_differents_du_tire = hash_das_de(avant$diagnostic_associes) != as.character(avant$hash_das))
-  ret <- statut == "retire"; for(cc in grep("_apres$", names(tr), value = TRUE)) tr[[cc]][ret] <- NA_character_; tr$requalif[ret] <- NA_character_; tr$das_obligatoire[ret] <- NA_character_
+  ret <- statut == "retire"; for(cc in grep("_apres$", names(tr), value = TRUE)) tr[[cc]][ret] <- NA_character_; tr$requalif[ret] <- NA_character_; tr$das_obligatoire[ret] <- NA_character_; tr$das_obligatoire_sort[ret] <- NA_character_   # das_obligatoire_regle reste lisible sur une ligne retirée
   list(apres = d, tracage = tr, n_id_non_reproduits = as.integer(non_repro), das_obligatoire = ro[setdiff(names(ro), "df")])
 }
 # Comptes du redressement : par nature × branche ; retirés par motif × branche ; par code Z × nature × branche ; codes Z SANS verdict au
@@ -2970,6 +2976,7 @@ comptes_redressement <- function(tr){
        par_code_z = par(tr[!is.na(tr$code_z), , drop = FALSE], c("branche", "code_z", "statut")),
        sans_verdict = par(ret[ret$motif %in% MOTIFS_ECART_Z[["hors_referentiel"]], , drop = FALSE], c("branche", "code_z")),
        non_reconstituables = nb(MOTIF_NON_RECONSTITUABLE), retraits_conservateurs = nb(MOTIF_RETRAIT_CONSERVATEUR), doublons_du_redressement = nb(MOTIF_DOUBLON_REDRESSEMENT), z_hors_kit = nb(MOTIF_Z_HORS_KIT),
+       codes_origine_perdus = par(tr[tr$das_obligatoire_sort %in% SORTS_DAS_OBLIGATOIRE[c("replie", "non_ajoute")], , drop = FALSE], c("branche", "das_obligatoire_regle", "das_obligatoire", "das_obligatoire_sort")),   # Q169 : PAR CODE
        surveillance_transplante = as.integer(sum(tr$surveillance_transplante)), retypees = as.integer(sum(tr$statut == "retype")),
        das_livres_differents_du_tire = as.integer(sum(tr$das_livres_differents_du_tire & tr$statut == "redresse_z_autonome")))
 }

@@ -3785,7 +3785,8 @@ change), `redresse_z_autonome`, `requalifie`, `retire`. Ordre des décisions sur
 Ce que deviennent, sous la v2, les lignes Z imposé de C1 (ancienne règle : DP en Z avec DR → `mdp` = le Z, `diag2` = le
 DR ; sans DR → `mdp` 'DP', `diag2` = le Z) : Z04801 + maladie, + symptôme, + Z80 → conformes (ou retypées en CMD 28) ;
 Z04801 sans DR → Z autonome redressé ; Z04802 + affection → Z autonome redressé, l'affection ajoutée aux DAS, ré-inscrit
-avec un hash qui porte le Z et l'affection ; dépistage Z11–Z13 → retiré (quarantaine).
+avec un hash qui porte le Z et les DAS d'avant l'ajout — PAS l'affection (correction du §33 : la première rédaction disait
+à tort « le Z et l'affection » ; voir Q171) ; dépistage Z11–Z13 → retiré (quarantaine).
 
 **Partie 4 du brief — toute sortie antérieure est périmée, une exécution remplace tout** :
 
@@ -3957,3 +3958,110 @@ magasins sous la v2 n'est pas mesuré.
   *Recommandation* : B si l'aval stocke la classe, A sinon — à demander à l'équipe génération.
 
 Questions toujours ouvertes des sections précédentes : Q120 à Q128, Q134, Q137.
+
+## 33. Arbitrages du compte rendu §32 (2026-12-28) : Q163 à Q170
+
+Réponses utilisateur du 2026-12-28 aux questions du §32.10. Base de départ : `b746faa` (poussé sur accord du même jour, avec
+`82dd8a0`) ; base verte = les passes du §32.9, faites sur cet état exact. Deux arbitrages demandent du code (Q166, Q169),
+tous deux dans le seul redressement ; les autres sont consignés.
+
+### 33.1 Arbitrage par arbitrage
+
+| Q | Arbitrage | Ce qui est fait |
+|---|---|---|
+| Q163 | ACTÉE, option A : bilan préopératoire (Z04802) à DR en Z écarté et compté, jusqu'à la mesure réelle ; si le volume le justifie, option B (le Z du DR passe en DAS) dans un micro-lot, avec la liste des Z admis en DAS validée par le DIM | rien à coder : c'est le comportement livré. Le micro-lot B n'est PAS ouvert (il attend la mesure du poste sécurisé et la liste du DIM). |
+| Q164 | arbitrage DIM EN ATTENTE sur le seul Z04880 (la règle D3 ne cite que Z04.800 / 801 / 802 ; « requalifier » reste défendable) | aucun changement. Reste ouverte. |
+| Q165 | ACTÉE : micro-lot SÉPARÉ ajoutant des séjours « Z imposé » à la base de test, justification de l'empreinte écrite AVANT la nouvelle valeur (doctrine Q86), à livrer AVANT le premier tirage réel sous la version 2 | pas dans cette section : chantier suivant, section propre (il change l'empreinte canonique des longs). |
+| Q166 | ACTÉE : s'arrêter systématiquement le même jour | codé (33.2) |
+| Q167 | ACTÉE : la liste de travail lit l'archive ; suffixe par campagne le jour où une seconde campagne est redressée | rien à coder aujourd'hui ; le suffixe reste à faire ce jour-là. |
+| Q168 | ACTÉE : écart accepté, le rapport reste un texte ; Q162 visait les tables | rien à coder. |
+| Q169 | ACTÉE : accepter tant que marginal, avec une exigence — le code d'origine perdu est compté PAR CODE au rapport et tracé dans la table de traçage ; si le volume réel n'est pas marginal, écarter le séjour | codé (33.3). L'option « écarter » n'est pas codée : elle attend le volume réel. |
+| Q170 | SUSPENDUE à la réponse de l'équipe génération (leur chaîne stocke-t-elle la classe DPEC ?) | aucun changement. Reste ouverte. |
+
+### 33.2 Q166 — garde-fou « campagne tirée après » : arrêt systématique le même jour
+
+`etape_redresser_campagne`, garde-fou du complément de registre : le critère devient « date d'inscription de l'autre
+campagne ≥ date du complément précédent ». La comparaison des dates d'écriture des fichiers à date égale est SUPPRIMÉE
+(elle ne survit pas à une recopie du dossier). Le message dit « LE MÊME JOUR que le complément de ré-inscription précédent,
+ou APRÈS lui » et précise que, le même jour, l'ordre ne se devine pas. Conséquence pratique : redresser C1 puis finaliser
+une autre campagne le même jour, puis vouloir rejouer le redressement, donne toujours l'arrêt et la question.
+
+### 33.3 Q169 — le code d'origine d'un DAS obligatoire n'est jamais invisible (redressement)
+
+Un DAS obligatoire (l'affection d'un bilan préopératoire Z04802 ; le Z35 d'une obstétrique requalifiée) est validé contre
+le kit avant d'entrer dans la liste livrée : replié vers son ancêtre codable, ou non ajouté faute d'ancêtre. Dans les deux
+cas le code voulu par la règle n'est plus dans le livrable. Désormais :
+
+- **table de traçage**, deux colonnes de plus : `das_obligatoire_regle` (le code VOULU par la règle, avant validation ;
+  il reste lisible même sur une ligne retirée) et `das_obligatoire_sort` (`SORTS_DAS_OBLIGATOIRE` : « imposé tel quel »,
+  « replié vers l'ancêtre codable du kit (code d'origine absent du livrable) », « non ajouté : hors kit, sans ancêtre
+  codable (code d'origine absent du livrable) ») ; la colonne `das_obligatoire` existante porte toujours le code
+  réellement imposé ;
+- **comptes** (`comptes_redressement()$codes_origine_perdus`) : par branche × code voulu × code imposé × sort, sur les
+  lignes du livrable réparé ;
+- **rapport** du redressement, section des contrôles : une ligne par code (« code voulu N390 -> N39 : n ligne(s) —
+  replié… »), ou « aucun » ; **méta** du livrable réparé : `arbitrages_2026_12_28$codes_origine_das_obligatoire_absents_du_livrable`.
+
+### 33.4 Empreinte canonique des longs : dit AVANT les passes — elle ne doit PAS changer
+
+Les deux changements sont dans le redressement (garde-fou d'une étape d'exception ; colonnes de sa table de traçage et
+lignes de son rapport). Rien ne touche l'extraction, la sélection, le tirage ni l'habillage d'une campagne : l'empreinte
+`52ba5b921d0d9c90` doit rester identique. Recettes d'identifiants et `tests/ancien_20260914/` : non touchés.
+
+### 33.5 Écarts et correction
+
+- **Périmètre de Q169** : l'exigence nomme « le rapport » et « la table de traçage », qui n'existent ensemble que dans le
+  redressement ; elle est codée là. Pour une campagne NOUVELLE, le rapport de finalisation (section 5d) donne les totaux
+  (repliés, non ajoutés) mais pas le détail par code, et il n'y a pas de table de traçage (Q172).
+- **Correction du §32.6** : la phrase « ré-inscrit avec un hash qui porte le Z et l'affection » était fausse et est
+  corrigée sur place. L'empreinte du jeu de DAS est calculée « au tiré » : elle porte le Z et les DAS d'avant l'ajout de
+  l'affection, dans le redressement comme dans une campagne nouvelle. Le code et les tests étaient justes (valeur figée
+  `1f1f806bae9b1cfb` = `mdp:Z04802|E785 I10`, l'affection N390 n'y est pas) ; seule la phrase du journal ne l'était pas.
+  La conséquence mérite un arbitrage (Q171).
+
+### 33.6 Tests et vérifications
+
+- Helpers (+1) : Q169 — kit de la fixture : tout imposé tel quel, aucun code perdu ; N390 non admis avec ancêtre N39 →
+  replié, tracé, compté par code et par branche ; sans ancêtre → non ajouté, `das_obligatoire` vide, tracé, compté.
+- SQLite (assertion du garde-fou complétée) : une campagne inscrite le même jour dont le fichier est daté d'AVANT le
+  complément arrête quand même, rien n'est réécrit ; message vérifié.
+
+**Passes finales, sur copie figée de l'état final du dépôt (2026-12-28)** :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 457 assertions vertes | 460 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 245 assertions vertes | 245 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 102 scénarios (255 longs, 1 847 courts), 160 profils, `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts | idem |
+
+Par rapport au §32.9 : helpers +1 (456 → 457, 459 → 460) ; SQLite inchangée en nombre (245, une assertion complétée) ;
+volumes de la démo inchangés. Empreinte canonique des longs : `52ba5b921d0d9c90` (39 × 38), INCHANGÉE dans les deux modes,
+comme dit en 33.4. `tests/ancien_20260914/` intact (`git diff` vide). Copie testée identique au dépôt commité
+(comparaison de dossiers vide), journal mis à part (ce tableau).
+
+**Non vérifié** : toujours aucune exécution sur le vrai C1.
+
+### 33.7 Questions (aucune action non autorisée)
+
+- **Q171** — Deux bilans préopératoires qui ne diffèrent que par leur affection sont le même scénario pour l'anti-doublon.
+  *Situation* : l'identité d'un scénario Z autonome est (profil, empreinte du Z + des DAS tirés) ; l'affection d'un Z04802
+  est ajoutée APRÈS, comme tout DAS obligatoire, et n'entre pas dans l'empreinte. *Exemple* : même profil, mêmes DAS « I10
+  E785 », l'un avec une infection urinaire (N390) découverte au bilan, l'autre avec une anémie (D649) : même identité. Au
+  redressement de C1 le second est retiré comme « doublon né du redressement » ; dans une campagne future, le second ne
+  pourra jamais être tiré. *Options* : (A) garder — règle uniforme « empreinte au tiré », et deux bilans de même profil et
+  mêmes DAS restent proches ; (B) faire entrer l'affection dans l'empreinte des seuls Z04802 — plus de scénarios distincts,
+  mais une exception à la recette du hash (à décider avant toute inscription réelle sous la v2) ; (C) seulement ne pas
+  retirer ces lignes au redressement. *Recommandation* : A, et regarder au rapport du vrai C1 combien de « doublons nés du
+  redressement » portent le code Z04802 avant de rouvrir.
+- **Q172** — Q169 pour les campagnes nouvelles. *Situation* : l'exigence « compté par code, jamais invisible » est tenue au
+  redressement ; à l'habillage d'une campagne nouvelle, la colonne `das_obligatoire` est réécrite avec le code réellement
+  imposé (ou vidée), et le rapport de finalisation ne donne que des totaux. *Exemple* : dans C3, un bilan préopératoire
+  dont l'affection K358 serait repliée en K35 : le livrable porte K35, le rapport dit « repliés = 1 », K358 n'est écrit
+  nulle part. *Options* : (A) rien ; (B) détail par code au rapport de finalisation et au méta du livrable ; (C) B + une
+  colonne d'audit `das_obligatoire_regle` dans le livrable (changement de schéma du livrable). *Recommandation* : B.
+
+Restent ouvertes : Q164 (arbitrage DIM sur Z04880), Q170 (réponse de l'équipe génération), Q120 à Q128, Q134, Q137.
+Restent à faire, sur arbitrage déjà donné : le micro-lot Q165 (fixtures « Z imposé », avant le premier tirage réel sous la
+v2) ; le suffixe de campagne de la liste de travail (Q167, le jour d'une seconde campagne redressée) ; l'option B de Q163
+et l'option « écarter » de Q169, conditionnées aux volumes du poste sécurisé.

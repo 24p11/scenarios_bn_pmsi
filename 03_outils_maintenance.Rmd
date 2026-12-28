@@ -201,7 +201,7 @@ campagne suivante. Chaque exécution repart de l'archive et **remplace toutes le
 (livrable réparé, table de traçage, extraits, complément de registre régénéré en bloc, rapport).
 
 **Quand surtout pas** : (1) sur une campagne tirée sous la nouvelle règle (C2 et suivantes) — l'étape refuse, rien n'est
-écrit ; (2) **après qu'une autre campagne a été tirée depuis le redressement précédent** : cette campagne a été tirée
+écrit ; (2) **après qu'une autre campagne a été tirée depuis le redressement précédent — ou le même jour que lui** : cette campagne a été tirée
 contre l'ancien complément de registre ; l'étape s'arrête avec une « QUESTION à trancher », rien n'est écrit, et la
 décision (re-tirage ou maintien) est humaine — ne contournez pas ce refus en supprimant des fichiers ; (3) jamais en
 supprimant ou en renommant l'archive `scenarios_<C>_avant_redressement_z.parquet` : c'est elle qui rend l'étape rejouable.
