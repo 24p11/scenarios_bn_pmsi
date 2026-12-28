@@ -42,7 +42,7 @@ PATH_Z_SANS_DR        <- paste0(PATH_PROJET, "referentiels/z_sans_dr.csv")      
 PATH_SYMPTOMES_HORS_R <- paste0(PATH_PROJET, "referentiels/symptomes_hors_r.csv")    # préfixes de symptômes hors chapitre XVIII (lire_symptomes_hors_r)
 PATH_Z_ADMIS_EN_DR            <- paste0(PATH_PROJET, "referentiels/z_admis_en_dr.csv")            # préfixes des Z admis en DR d'un DP en Z — doubles Z (lire_z_admis_en_dr)
 PATH_SYMPTOMES_MALADIE_VALIDE <- paste0(PATH_PROJET, "referentiels/symptomes_maladie_valide.csv") # symptômes comptés comme maladie valide — R52.1 (lire_symptomes_maladie_valide)
-VERSION_Z_SANS_DR        <- "2026-12"   # version déclarée (le CSV n'en porte pas) ; tracée avec l'empreinte de contenu (Q128)
+VERSION_Z_SANS_DR        <- "2026-12-v2"   # version déclarée (le CSV n'en porte pas) ; tracée avec l'empreinte de contenu (Q128). v2 (2026-12-28, journal §32) : Z imposé (Z04800, Z04801, Z015, Z04802), dépistage Z11-Z13 en quarantaine
 VERSION_SYMPTOMES_HORS_R <- "2026-12"
 VERSION_Z_ADMIS_EN_DR            <- "2026-12"
 VERSION_SYMPTOMES_MALADIE_VALIDE <- "2026-12"

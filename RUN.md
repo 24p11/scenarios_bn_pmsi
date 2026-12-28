@@ -64,7 +64,8 @@ actionnable (« lancez etape_X d'abord », « fichier Y manquant ») si elle est
 | `etape_oublier_campagne(campagne, JE_CONFIRME_OUBLI = FALSE)` | outil (**sans base**) | supprime `registre_<C>.parquet` (toutes les lignes de la campagne, les deux branches) après affichage du compte et confirmation explicite ; livrable et annexes NON touchés | revue clinique défavorable : la campagne disqualifiée ne doit plus bloquer les tirages suivants (contrepartie de l'inscription dans le fil) | idempotente (campagne absente = « rien à oublier ») ; fichier mêlant plusieurs campagnes ⇒ stop |
 | `importer_codes_kit(chemin_csv)` | outil (**sans base**) | `10_references/ref_codes_kit.parquet` + `ref_codes_kit_meta.yaml` (référence IMPORTÉE : le kit ATIH courant, `codes.csv` de la livraison `recode-icd`, non versionné ; provenance au méta ; exportable) | une fois avant la première extraction, puis à chaque nouvelle livraison du kit (03, chunk `importer_codes_kit`) | idempotent ; un kit différent met `10_references` en écart (`millesime_kit`, `version_livraison`) ⇒ `FORCER_REFS` ; kit absent ⇒ arrêt actionnable des étapes |
 | `etape_adopter_campagne(campagne = "C1", source_longs = NULL, fichier_courts = 30_courts/scenarios_courts.parquet)` | outil (**sans base**) | `scenarios_<C>.parquet` + méta (`origine = adoption`, sources, dates) reconstruits depuis l'ancien corpus longs daté (`scenarios_longs_tirage_v8_<AAAAMMJJ>/` avec `adulte/`, `pediatrie/`, population reconstituée si absente) et le corpus courts historique ; `registre_<C>.parquet` deux branches ; annexes datées renommées | une fois : adoption de C1 = longs + courts historiques SANS re-tirage ; liste de DAS livrée mise au kit (tokens « NA » retirés, DAS hors kit repliés vers l'ancêtre codable, `nb_das` recalculé ; `hash_das`, identifiants et registre = ceux du tirage ; DP jamais substitué) | idempotente ; plusieurs corpus datés ⇒ `source_longs` explicite ; livrable présent et différent ⇒ stop ; volumes livrable == registre vérifiés |
-| `etape_redresser_campagne(campagne = "C1")` | outil (**sans base**, idempotent) | redressement d'une campagne d'ANCIENNE génération sous la nouvelle nomenclature Z (journal §31), depuis le livrable seul : `scenarios_<C>.parquet` RÉPARÉ (conformes inchangées, Z autonomes redressés — `mdp` = le Z, `diag2` vide —, requalifiés — `mdp` = 'DP', `requalif`, `das_obligatoire` ajouté —, écartables RETIRÉS ; identifiants et `hash_das` enregistrés inchangés ; méta `origine = redressement`) ; archive `scenarios_<C>_avant_redressement_z.parquet` + méta (copiée AVANT toute écriture, jamais ré-écrasée : comparaison et audit uniquement) ; table de traçage `tracage_redressement_z_<C>.csv` ; extraits pour l'aval `scenarios_<C>_comp.parquet` (+ méta : à refabriquer) et `retraits_<C>.csv` (CRH à supprimer) ; complément de registre `registre_<C>_redressement_z.parquet` (ré-inscription sous la nouvelle identité, inscriptions d'époque intactes) ; `rapport_redressement_z_<C>.txt`. Garde-fou de génération (livrable de la nouvelle règle ⇒ stop). Prérequis : kit importé, campagne inscrite au registre. |
+| `etape_redresser_campagne(campagne = "C1")` | outil (**sans base**, idempotent ; chunk `redressement` de `03_outils_maintenance.Rmd`) | redressement d'une campagne d'ANCIENNE génération sous la nouvelle nomenclature Z (journal §31, finitions §32), depuis le livrable seul : `scenarios_<C>.parquet` RÉPARÉ — cinq statuts par ligne : conforme (inchangée), **retypé** (seule la classe de typologie change : CRH valide), Z autonome redressé (`mdp` = le Z, `diag2` vide), requalifié (`mdp` = 'DP', `requalif`, `das_obligatoire` ajouté), RETIRÉ (écartable ; Z autonome non admis au kit en DP ; retrait conservateur : l'identifiant ENTIER dès qu'une de ses tenues est retirée ; doublon né du redressement) ; identifiants et `hash_das` enregistrés inchangés ; méta `origine = redressement` ; archive `scenarios_<C>_avant_redressement_z.parquet` + méta (copiée AVANT toute écriture, jamais ré-écrasée : comparaison et audit uniquement) ; **tous les fichiers en PARQUET avec leur `_meta.yaml`** : table de traçage `tracage_redressement_z_<C>.parquet` (correspondance complète identité d'époque ↔ ré-inscrite), extraits pour l'aval `scenarios_<C>_comp.parquet` (à refabriquer) et `retraits_<C>.parquet` (CRH à supprimer), liste de travail `revue_verdicts_z.parquet` ; complément de registre `registre_<C>_redressement_z.parquet` (ré-inscription sous la nouvelle identité, **régénéré en bloc** à chaque exécution ; inscriptions d'époque intactes) ; `rapport_redressement_z_<C>.txt`. Chaque exécution remplace TOUTES les sorties de la précédente. Garde-fous : livrable de la nouvelle règle ⇒ stop ; une campagne inscrite APRÈS le complément précédent ⇒ stop et question, rien n'est écrit. Prérequis : kit importé, campagne inscrite au registre. |
+| `etape_revue_verdicts_z(campagne = "C1")` | outil (**sans base**, lecture seule du livrable) | `60_export_final/revue_verdicts_z.parquet` + méta : la liste de travail du médecin DIM — chaque code Z du référentiel (code, libellé, verdict, action machine) et son volume dans la campagne (lignes où il est en `diag2`, lignes où il est en `mdp`, par branche), trié par volume décroissant ; source = l'archive d'avant redressement si elle existe, sinon le livrable. Appelée par `etape_redresser_campagne`. Aucun verdict n'est modifié par le code. |
 | `etape_retro_inscrire(dossier_selection, dossier_chunks, campagne)` / `etape_retro_inscrire_courts(campagne, fichier_courts)` | outil (**sans base**) | `registre_<C>.parquet` reconstruit depuis les fichiers de tirage (ids recalculés) — longs, ou branche `court` | registre perdu ou campagne tirée avant le registre | idempotentes ; extension append-only par branche |
 | `etape_reorganiser(dossier, mode = "plan" / "executer", migrer_registre = FALSE)` | outil (**sans base**) | mode plan : trois tables (reconnus → destination, ignorés, non reconnus), rien déplacé ; executer : copie de `_a_reorganiser/` vers l'arborescence par étapes, métas convertis, vérifications | une fois, au changement de répertoire de travail (parcours 03) | idempotente ; garde-fou : magasin différent déjà présent ⇒ stop |
 
@@ -259,16 +260,24 @@ Toujours commencer par son chunk `session` (empreinte de version, dernier commit
    codable (dédup si déjà présent, retirés faute d'ancêtre ; « livrable au kit, hash au tiré » — le DP n'est jamais substitué) ;
    `rapport_adoption_<C>.txt` (table des replis, « zéro DAS hors kit » vert) ; prérequis : kit importé, références à jour
    (un `codes_diabete.yaml` modifié met `10_references` en écart ⇒ `FORCER_REFS`).
-   **Redressement d'une campagne adoptée sous la nouvelle nomenclature Z** (journal §31 ; pas de chunk de notebook à ce
-   jour — Q160) : `etape_redresser_campagne("C1")`, sans base, après l'adoption. C1 est une tranche permanente du corpus
-   final : ses lignes « Z traité comme maladie » sont réparées ou retirées selon `referentiels/z_sans_dr.csv`, et ses
-   scénarios Z sont ré-inscrits au registre sous leur nouvelle identité (`diag2` vide, le Z dans `mdp` et dans `hash_das`)
-   pour que les campagnes suivantes ne puissent pas les reproduire. Un seul fichier fait foi pour l'aval
-   (`scenarios_C1.parquet`, le réparé) ; l'archive `scenarios_C1_avant_redressement_z.parquet` ne se livre ni ne se
-   ré-inscrit jamais. L'équipe génération travaille en delta : `scenarios_C1_comp.parquet` (à refabriquer) et
-   `retraits_C1.csv` (à supprimer ; chez les courts historiques un identifiant couvre deux lignes / CRH). Rejouable :
-   une nouvelle version de `z_sans_dr.csv` (verdicts du médecin DIM) se rejoue depuis l'archive ; le complément de
-   registre est append-only (une inscription faite reste).
+   **Redressement d'une campagne adoptée sous la nouvelle nomenclature Z** (journal §31 et §32 ; chunk `redressement` de
+   `03_outils_maintenance.Rmd`, avec son en-tête « quand s'en servir / quand surtout pas ») :
+   `etape_redresser_campagne("C1")`, sans base, après l'adoption. C1 est une tranche permanente du corpus final : ses
+   lignes « Z traité comme maladie » sont réparées ou retirées selon `referentiels/z_sans_dr.csv`, et ses scénarios Z sont
+   ré-inscrits au registre sous leur nouvelle identité (`diag2` vide, le Z dans `mdp` et dans `hash_das`) pour que les
+   campagnes suivantes ne puissent pas les reproduire. Un seul fichier fait foi pour l'aval (`scenarios_C1.parquet`, le
+   réparé) ; l'archive `scenarios_C1_avant_redressement_z.parquet` ne se livre ni ne se ré-inscrit jamais. L'équipe
+   génération travaille en delta : `scenarios_C1_comp.parquet` (à refabriquer) et `retraits_C1.parquet` (à supprimer : un
+   identifiant y est toujours retiré EN ENTIER — chez les courts historiques il couvre deux lignes / CRH). Les lignes de
+   statut « retypé » ne sont pas dans le delta : leur contenu n'a pas changé, leur CRH reste valide. Tous ces fichiers sont
+   en parquet, chacun avec son `_meta.yaml` (traçage et retraits compris ; seul le rapport est un texte).
+   **Rejouable, et tout est remplacé** : une nouvelle version de `z_sans_dr.csv` (verdicts du médecin DIM) se rejoue depuis
+   l'archive ; toute sortie d'une exécution antérieure est périmée et remplacée, complément de registre compris (régénéré
+   en bloc). **À rejouer AVANT de tirer la campagne suivante** : si une campagne a été inscrite au registre après le
+   complément précédent, l'étape s'arrête (« QUESTION à trancher »), rien n'est écrit, la décision est humaine. Le tableau
+   de bord (`etat_pipeline`) affiche le complément comme « complément de ré-inscription, pas une campagne ».
+   La liste de travail des arbitrages (`revue_verdicts_z.parquet`) est produite à chaque redressement, et seule par
+   `etape_revue_verdicts_z("C1")`.
 0. **Import du kit ATIH** (`importer_codes_kit`) : `importer_codes_kit(CHEMIN_CODES_CSV)` — la référence importée
    `ref_codes_kit` (doctrine kit courant : plus aucun code hors kit dans les campagnes nouvelles). Import toujours
    EXPLICITE sur le poste réel ; `SCENARIOS_PMSI_KIT_CSV` (import automatique) est réservée aux tests et à la démo.
@@ -302,6 +311,16 @@ Toujours commencer par son chunk `session` (empreinte de version, dernier commit
   ils sont comptés au méta d'extraction (`00_partiels/_meta.yaml`, champ `regle_z` par année ; `10_references/_meta.yaml`,
   champ `regle_z`), par motif × code DP, triés par volume — la liste de travail du médecin DIM. Méta interne, sans seuil :
   **si ce tableau sort un jour de la plateforme, les effectifs < 11 doivent être masqués.**
+
+  **Version 2 du référentiel (2026-12-28, journal §32).** Quatre codes passent en « Z imposé » (guide méthodologique,
+  règle D3 : Z04800, Z04801, Z015 — le Z reste en `mdp`, jamais requalifié, le DR devient le `diag2` même quand c'est un
+  symptôme ; Z04802, bilan préopératoire — `diag2` toujours vide, l'affection du DR passe en DAS obligatoire) et les 26
+  codes de dépistage Z11 / Z12 / Z13 passent en quarantaine. La version déclarée devient `2026-12-v2` : **le coût de
+  bascule ci-dessous est à payer de nouveau** (les quatre magasins sont en écart), et le redressement de C1 est à rejouer.
+  **Typologie dans les modes secondaires de sélection** (modes historiques, hors campagne) : la classe de typologie n'y est
+  pas relue après l'habillage, par identité avec les anciens scripts (Q151 actée) ; en mode campagne elle l'est, et les
+  divergences entre la classe de la sélection (celle des plafonds et du registre) et la classe du livrable (qui fait foi)
+  sont comptées au rapport de finalisation, section « 5d », avec les DAS obligatoires ajoutés, repliés ou non ajoutés.
 
   **Coût de bascule (à payer une fois, à la première session après ce chantier, puis à chaque nouvelle version d'un
   des quatre CSV).** Les quatre magasins sont refusés par leur garde (clé `doctrine_z` absente ou différente) :

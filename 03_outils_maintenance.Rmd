@@ -45,6 +45,7 @@ et les gestes destructeurs exigent une confirmation explicite (`JE_CONFIRME_… 
 | La revue clinique est **défavorable** : la campagne est disqualifiée | `oublier_campagne` | Retirer ses lignes du registre pour que ses scénarios ne bloquent pas les campagnes suivantes (le livrable n'est pas touché). |
 | Nouveau répertoire de travail, ancien `results/` à reprendre | `reorganisation_plan` puis `reorganisation_executer` | Range l'ancien contenu dans l'arborescence par étapes, sans rien perdre. |
 | Une campagne produite par l'ancienne génération de scripts à intégrer au corpus | `adoption` | Reconstruit son livrable et l'inscrit au registre (longs ET courts), sans re-tirage. |
+| Une campagne adoptée (ancienne génération) porte des lignes « Z traité comme maladie » ; ou le référentiel `z_sans_dr.csv` a changé de version depuis son redressement | `redressement` | Répare le livrable selon le référentiel des codes Z, retire ce qui ne peut pas l'être, et ré-inscrit les scénarios Z au registre sous leur nouvelle identité. Rejouable : tout repart de l'archive. |
 | Le registre est perdu ou incomplet pour une campagne dont les fichiers de tirage existent | `retro_inscription_longs` et `retro_inscription_courts` | Reconstruit le registre depuis les fichiers (les identifiants se recalculent). |
 | Je veux voir l'état du registre, la couverture des diagnostics, la mémoire | `registre_etat`, `couverture_dp`, `memoire` | Lecture seule. |
 | Comprendre pourquoi c'est construit ainsi | `VISITE_GUIDEE.md` | L'orientation ; `MODIFICATIONS_V8.md` pour l'historique des décisions. |
@@ -181,6 +182,49 @@ CAMPAGNE_A_ADOPTER <- "C1"                                                      
 SOURCE_LONGS <- file.path(PATH_RESULTS, "_a_reorganiser", "exports", "scenarios_longs_tirage_v8_AAAAMMJJ")   # <- À ÉDITER : le dossier daté (ou le fichier .parquet) des longs
 FICHIER_COURTS <- FICHIER_COURTS_HISTORIQUE()                                                                # 30_courts/scenarios_courts.parquet (posé par la réorganisation)
 etape_adopter_campagne(CAMPAGNE_A_ADOPTER, source_longs = SOURCE_LONGS, fichier_courts = FICHIER_COURTS)
+```
+
+---
+
+# 2 bis. Redresser une campagne adoptée sous la nouvelle nomenclature Z (une fois par version du référentiel)
+
+Une campagne tirée par l'ancienne génération (C1) traitait un code Z en diagnostic principal comme une maladie. Le
+redressement la répare **depuis son livrable seul, sans base** : chaque ligne est repassée à la règle du référentiel
+`referentiels/z_sans_dr.csv` ; les lignes justes restent telles quelles, les lignes réparables sont corrigées, les autres
+sont retirées et comptées ; les scénarios dont l'identité change sont ré-inscrits au registre (fichier à part,
+`registre_<C>_redressement_z.parquet` — un complément de ré-inscription, pas une campagne) pour que les campagnes
+suivantes ne puissent pas les reproduire.
+
+**Quand s'en servir** : (1) une fois, après l'adoption de la campagne, AVANT de tirer la campagne suivante ; (2) à
+nouveau chaque fois que `z_sans_dr.csv` change de version (un verdict tranché par le médecin DIM) — et toujours AVANT la
+campagne suivante. Chaque exécution repart de l'archive et **remplace toutes les sorties** de l'exécution précédente
+(livrable réparé, table de traçage, extraits, complément de registre régénéré en bloc, rapport).
+
+**Quand surtout pas** : (1) sur une campagne tirée sous la nouvelle règle (C2 et suivantes) — l'étape refuse, rien n'est
+écrit ; (2) **après qu'une autre campagne a été tirée depuis le redressement précédent** : cette campagne a été tirée
+contre l'ancien complément de registre ; l'étape s'arrête avec une « QUESTION à trancher », rien n'est écrit, et la
+décision (re-tirage ou maintien) est humaine — ne contournez pas ce refus en supprimant des fichiers ; (3) jamais en
+supprimant ou en renommant l'archive `scenarios_<C>_avant_redressement_z.parquet` : c'est elle qui rend l'étape rejouable.
+
+```{r redressement, eval=FALSE}
+# QUAND : une fois après l'adoption, puis à chaque nouvelle version de z_sans_dr.csv — toujours AVANT de tirer la campagne suivante (détail ci-dessus).
+#   Prérequis : kit importé (chunk importer_codes_kit), campagne adoptée et inscrite au registre.
+# QUAND PAS : campagne de la nouvelle règle (refus) ; une autre campagne tirée depuis le redressement précédent (arrêt « QUESTION à trancher ») ; palier actif (refus).
+# Ce que ce chunk TOUCHE (60_export_final/) : scenarios_<C>.parquet (+ méta) RÉÉCRIT — le livrable réparé, le seul qui fasse foi ;
+#   scenarios_<C>_avant_redressement_z.parquet (+ méta) — l'archive, écrite UNE fois avant toute modification, jamais ré-écrasée ;
+#   tracage_redressement_z_<C>.parquet — la table de traçage (une ligne par ligne d'origine : statut, avant / après, identité d'époque <-> ré-inscrite) ;
+#   scenarios_<C>_comp.parquet (à refabriquer par l'aval) et retraits_<C>.parquet (CRH à supprimer) ; revue_verdicts_z.parquet (liste de travail
+#   du médecin DIM) ; rapport_redressement_z_<C>.txt ; et 50_registre/registre_<C>_redressement_z.parquet (régénéré en bloc).
+# Ce qu'il ne touche JAMAIS : la base, registre_<C>.parquet (inscriptions d'époque), l'archive une fois écrite, les autres campagnes,
+#   le catalogue, le tirable. Les identifiants et hash_das enregistrés dans le livrable ne changent pas.
+# Ce que vous verrez : « ARCHIVE écrite AVANT toute modification … » (première fois) ou « campagne … déjà redressée : REJEU depuis l'archive … » ;
+#   « complément de registre … (régénéré en bloc) : … scénario(s) ré-inscrit(s) … » ; « liste de travail des arbitrages Z : … codes … » ;
+#   puis le rapport : volumes par statut (conforme / retypé / redressé Z autonome / requalifié / retiré) et par branche, retirés par motif
+#   et par code Z, retraits conservateurs, doublons nés du redressement, correspondance époque <-> ré-inscrite, contrôles.
+#   Durée : minutes. Les statuts « retypé » sont des CRH VALIDES (seule la classe de typologie change) : rien à refaire pour eux.
+CAMPAGNE_A_REDRESSER <- "C1"                                                                                 # identifiant de la campagne d'ancienne génération
+etape_redresser_campagne(CAMPAGNE_A_REDRESSER)
+# La liste de travail seule (lecture seule du livrable, n'écrit que revue_verdicts_z.parquet) : etape_revue_verdicts_z(CAMPAGNE_A_REDRESSER)
 ```
 
 ---

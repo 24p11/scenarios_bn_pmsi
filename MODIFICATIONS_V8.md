@@ -3662,3 +3662,298 @@ tenues de sort différent ne seront connus qu'à ce moment-là ; le rapport les 
 - **Q161** — Doublons internes : deux lignes de C1 qui, redressées, portent la même nouvelle identité et le même jeu de
   DAS sont inscrites une fois et comptées, mais restent toutes deux au livrable. Faut-il en retirer une ?
 - **Q162** — Noms et format des fichiers nouveaux (31.5) : conviennent-ils à l'équipe aval (séparateur virgule, UTF-8) ?
+
+## 32. Lot « finitions du redressement + action Z imposé + version 2 du référentiel Z »
+
+Brief du 2026-12-28 (arbitrages utilisateur des 25 et 28/12, après relecture du référentiel contre le chapitre VI du guide
+méthodologique MCO ; décisions consignées au doc de revue). À livrer AVANT toute exécution du redressement sur le vrai C1.
+Base de départ : `82dd8a0` (les commits `45285bb` et `08d9a43` ont été poussés sur accord donné dans ce brief ; `82dd8a0`
+— une puce de rappel de la règle d'expression des comptes rendus au §6 de `CLAUDE.md`, consigne utilisateur du même jour,
+sans section de journal propre — est local, non poussé). Base verte établie avant tout changement (32.9).
+
+### 32.1 L'erreur de périmètre Z03 / Z04, et sa source
+
+Le brief initial du §29 rangeait ENSEMBLE, sous l'action « requalifier », la catégorie Z03 (mise en observation pour
+suspicion) et la catégorie Z04 (examen et mise en observation pour d'autres raisons). C'était une erreur de périmètre :
+
+- **Z03** : une suspicion est infirmée (pas de maladie : Z autonome) ou confirmée (la maladie établie est le vrai
+  diagnostic principal : le Z était du mauvais codage). « Requalifier » est juste. **Z03 reste REQUALIFIER.**
+- **Z04.800, Z04.801, Z04.802 (et Z01.5)** : ce sont des EXPLORATIONS PROGRAMMÉES. Le **guide méthodologique MCO, chapitre
+  VI, règle D3** dit que le code Z de l'examen S'IMPOSE en diagnostic principal — l'exemple du guide est « DP Z04.801
+  (polysomnographie), DR ronflements ». Requalifier un tel séjour fabriquait un scénario « maladie » (la maladie en DP,
+  l'examen effacé) là où le guide décrit un séjour « examen ». Conséquence visible au §30 (Q150) : un séjour requalifié
+  depuis Z04801 perdait sa classe « Séance polysomno ».
+
+Source : guide méthodologique MCO, chapitre VI, règle D3 ; relecture utilisateur du référentiel contre ce chapitre,
+décisions du doc de revue datées du 2026-12-28.
+
+### 32.2 Décisions du doc de revue (2026-12-28) : version 2 de `referentiels/z_sans_dr.csv`
+
+Le fichier est édité par ce chantier, sur instruction (« c'est TOI qui édites le fichier, verdicts exactement ceux-ci ») :
+30 lignes sur 638, verdict ET justification ; les 608 autres sont intactes à l'octet (`git diff --stat` : 30 insertions,
+30 suppressions). `VERSION_Z_SANS_DR` passe de `2026-12` à `2026-12-v2` (`config.R`).
+
+| Codes | Verdict v1 (action) | Verdict v2, texte exact (action) | Justification écrite au CSV |
+|---|---|---|---|
+| Z04800, Z04801 | requalifier si maladie établie ; Z autonome « suspicion infirmée » si symptôme (`REQUALIFIER`) | `Z imposé (guide D3)` (`Z_IMPOSE`) | guide, chapitre VI, règle D3 ; revue du 28/12/2026 |
+| Z015 | sans DR (Z autonome) (`SANS_DR`) | `Z imposé (guide D3)` (`Z_IMPOSE`) | idem (tests allergologiques) |
+| Z04802 | requalifier : la maladie passe en DP… (`REQUALIFIER`) | `Z imposé (guide D3) — affection en DAS` (`Z_IMPOSE_DAS`) | règle D3, bilan préopératoire : « une affection découverte au cours du bilan est enregistrée comme un diagnostic associé » |
+| 26 codes Z11*, Z12*, Z13* | sans DR (Z autonome) (`SANS_DR`) | `quarantaine (dépistage = collectivités ; ne s'emploie pas pour un problème personnel de santé — guide, N.B. du 1.1.3)` (`QUARANTAINE`) | guide, N.B. du 1.1.3 ; revue du 28/12/2026 |
+
+Tout le reste est inchangé, par décision : les quarantaines existantes restent en l'état (« pour l'instant ») ; les Z80
+restent Z autonomes (règle D4, 32.4). Effectifs par action, 638 codes : v1 = `DR_REQUIS` 81, `SANS_DR` 484, `REQUALIFIER`
+30, `QUARANTAINE` 16, `A_ARBITRER` 27 ; **v2 = `DR_REQUIS` 81, `SANS_DR` 457, `REQUALIFIER` 27, `QUARANTAINE` 42,
+`A_ARBITRER` 27, `Z_IMPOSE` 3, `Z_IMPOSE_DAS` 1.**
+
+Mapping verdict → action (`MAPPING_VERDICTS_Z`, texte exact) : trois lignes ajoutées (les deux verdicts « Z imposé », le
+verdict de quarantaine du dépistage) ; une ligne retirée (l'ancien verdict propre à Z04802, qui n'existe plus au CSV — le
+test exige que tout verdict mappé soit présent au fichier). Aucun autre verdict n'est modifié par le code (partie 5 du
+brief).
+
+**Coût de bascule** : la version déclarée et l'empreinte du CSV changent, donc la signature de la doctrine (clé
+`doctrine_z` des quatre magasins partagés) aussi : partiels, références, catalogue et tirable courts sont en écart et se
+régénèrent sous `FORCER_*` (procédure de `RUN.md`, « Règles de cache » — inchangée, à payer de nouveau).
+
+### 32.3 Action nouvelle « Z imposé » (`construire_mdp_diag2`, helpers.R section N)
+
+Deux codes d'action (un par verdict du CSV), parce que les deux variantes ne posent pas les mêmes colonnes :
+
+| Action | DR = maladie valide | DR = symptôme | DR vide | DR en Z |
+|---|---|---|---|---|
+| `Z_IMPOSE` (Z04800, Z04801, Z015) | conforme : `mdp` = le Z, `diag2` = la maladie | conforme : `mdp` = le Z, `diag2` = LE SYMPTÔME (exception propre à l'action) | Z autonome : `mdp` = le Z, `diag2` vide, gardé | règle des doubles Z : Z admis en DR (Z80…) → conforme, `diag2` = ce Z ; sinon écarté « double Z non admis » |
+| `Z_IMPOSE_DAS` (Z04802) | Z autonome : `mdp` = le Z, `diag2` vide, `das_obligatoire` = la maladie | idem avec le symptôme | Z autonome, gardé, rien en DAS | écarté, motif propre (Q163) |
+
+- **Jamais requalifié** : aucune branche de ces deux actions ne pose `mdp` = 'DP' ni `requalif`.
+- **Symptôme en `diag2`** : seule exception à la règle « un symptôme n'est pas un diagnostic acceptable en `diag2` ».
+  Notée au méta du livrable (`NOTE_DIAG2_NULLABLE`, contrat `diag2`) : sur les lignes dont le `mdp` est un Z imposé,
+  `diag2` peut porter un symptôme.
+- **Variante « affection en DAS »** : réutilise sans la modifier la mécanique générique `das_obligatoire` du §29 / §30
+  (`appliquer_das_obligatoire` : ajouté s'il n'est pas déjà tiré, dédupliqué sinon, validé contre le kit avec repli vers
+  l'ancêtre codable — règle du §28 —, non ajouté et compté faute d'ancêtre ; `nb_das` recalculé ; `hash_das` au tiré,
+  inchangé). Le scénario est un Z autonome pour la sélection (quota par code Z, `ref_z_autonomes`), sans changement de
+  code.
+- **Z03** : inchangé (`REQUALIFIER`). **Typologie** : inchangée — les règles de séances lisent le `mdp` (Q145) ; comme le
+  Z04801 reste désormais toujours dans `mdp`, la classe « Séance polysomno » est conservée quel que soit le DR (Q150 est
+  traitée par là).
+- Motif d'écart nouveau, `MOTIFS_ECART_Z[["z_impose_das_dr_z"]]` : « Z imposé « affection en DAS » : DR en Z (cas non prévu
+  par la règle D3) ».
+
+### 32.4 Règle D4 — CONSIGNÉE pour le futur chantier « symptômes en DP » (aucun code dans ce lot)
+
+Guide méthodologique MCO, chapitre VI, règle D4 : une exploration programmée qui ne débouche sur AUCUN diagnostic a pour
+diagnostic principal **la raison de l'exploration** — un antécédent (Z80.x, antécédent familial de tumeur) ou un symptôme.
+Deux conséquences déjà en place : (1) un antécédent Z80 qui motive l'exploration est un DR légitime d'un Z imposé (il est
+dans `z_admis_en_dr.csv`, la règle des doubles Z l'admet) ; (2) les Z80 restent « Z autonome » au référentiel. Ce qui
+reste à faire relève d'un chantier à part, non ouvert : aujourd'hui un séjour dont le DP est un symptôme suit l'ancienne
+règle (DP hors Z : `mdp` = 'DP', `diag2` = le symptôme), sans doctrine propre.
+
+### 32.5 Arbitrages Q149 à Q162, un à un
+
+| Q | Arbitrage | Ce qui est fait |
+|---|---|---|
+| Q149 | pas d'alignement, la classe du livrable fait foi ; compter les divergences | `bilan_regle_z_habillage` compare, à l'habillage, la classe DPEC de la sélection (celle des plafonds et du registre) et celle du livrable ; comptes au méta du livrable (`regle_z_habillage`) et au rapport de finalisation, section nouvelle « 5d. Règle Z à l'habillage (information, hors TOTAL anomalies) », par branche. À revisiter si le volume réel est significatif. |
+| Q150 | traitée par l'action Z imposé | 32.3 |
+| Q151 | d'accord, documenté | modes secondaires de sélection : typologie non relue après l'habillage (identité avec les anciens scripts) ; écrit à `RUN.md` et dit par la ligne du rapport (« non relue dans ce mode ») |
+| Q152 | oui, la ligne au rapport | comptes des DAS obligatoires (lignes, ajoutés, déjà présents, non admis au kit, repliés, non ajoutés) remontés de l'habillage au rapport et au méta : `habiller_admin(..., bilan = <environnement>)`, fichier `40_campagnes/<C>/habille/_regle_z_<pop>.yaml` pour les longs (cumul par lot ; posé À CÔTÉ du dossier des lots, qui ne contient que des parquet), méta du tirage pour les courts |
+| Q153 | forme acceptée ; libellé au tableau de bord | `etat_pipeline` : « … ; dont complément de ré-inscription, pas une campagne : C1_redressement_z (n scénarios) » |
+| Q154 | confirmé (hash sur les DAS livrés) | inchangé ; cas divergents toujours comptés |
+| Q155 | d'accord ; correspondance complète exigée | la table de traçage porte, pour chaque ligne redressée, l'identité d'époque (`id_profil`, `id_scenario`, `variante`, `hash_das`) ET la ré-inscrite (`id_profil_reinscrit`, `id_scenario_reinscrit`, `variante_reinscrite`, `hash_das_reinscrit`, `campagne_reinscription`) — y compris quand le couple était déjà inscrit sous une autre campagne (la colonne nomme alors cette campagne) |
+| Q156 | pas de 5e statut ; une ligne de comptage | colonne `surveillance_transplante` au traçage, ligne au rapport, compte au méta |
+| Q157 | re-typer les conformes ; pas des CRH à refaire | statut nouveau `retype`, statut CRH « CRH valide (retypé, contenu inchangé) » : seule la colonne DPEC change ; hors de l'extrait « à refabriquer » |
+| Q158 | retrait de l'identifiant entier | motif « retrait conservateur… », compté ; plus aucun retrait partiel (l'extrait des retraits s'arrête s'il en voyait un) |
+| Q159 | (a) retirée, comptée ; (b) retirée aussi | (a) inchangé ; (b) un Z autonome redressé dont le code n'est pas admis au kit en position de DP est retiré, motif « Z autonome non admis au kit en position de DP (règle de la sélection d'une campagne nouvelle) » |
+| Q160 | chunk au notebook 03 | chunk `redressement` (eval=FALSE), section « 2 bis », en-tête « Quand s'en servir / Quand surtout pas », ligne à la table « Symptôme → chunk » |
+| Q161 | une seule ligne gardée | plus petit numéro de variante gardé ; l'autre retirée, motif « doublon né du redressement… », comptée |
+| Q162 révisée | tout en parquet, méta aux conventions du livrable | `tracage_redressement_z_<C>.parquet`, `retraits_<C>.parquet`, `revue_verdicts_z.parquet`, chacun avec son `_meta.yaml` (fichier, campagne, date, origine, lignes, colonnes, types, note) ; voir l'écart sur le rapport (32.8) |
+
+### 32.6 Le redressement après ce lot (`redresser_livrable_z`, `etape_redresser_campagne`)
+
+**Cinq statuts** (`STATUTS_REDRESSEMENT`) : `conforme` (inchangée, toutes colonnes), `retype` (seule la classe DPEC
+change), `redresse_z_autonome`, `requalifie`, `retire`. Ordre des décisions sur chaque ligne :
+
+1. la règle du référentiel (`construire_mdp_diag2`, donc Z imposé compris) sur le couple (DP, DR) reconstitué ;
+2. DAS obligatoire validé contre le kit et ajouté, sur les lignes changées (requalifiés Z35 ; Z04802 avec affection) ;
+3. Q159 (b) : Z autonome dont le code n'est pas admis au kit en DP → retiré ;
+4. Q158 : clôture par (branche, `id_scenario`) — une tenue retirée emporte l'identifiant entier ;
+5. nouvelles identités (recettes INCHANGÉES, `diag2` vide), puis Q161 : parmi les lignes gardées qui retombent sur la même
+   nouvelle identité et le même jeu de DAS, une seule reste (plus petit numéro de variante, puis identifiant) ;
+6. lettre « 0 » et typologie recalculée sur les lignes changées ;
+7. Q157 : pour une conforme dont le `mdp` porte un code, la classe est calculée deux fois — `mdp` lu (Q145) et `mdp`
+   masqué (lecture d'époque) ; seul cet écart fait une « retypée ». Une conforme dont la classe enregistrée différerait
+   pour une autre raison (version de la typologie) n'est pas touchée.
+
+Ce que deviennent, sous la v2, les lignes Z imposé de C1 (ancienne règle : DP en Z avec DR → `mdp` = le Z, `diag2` = le
+DR ; sans DR → `mdp` 'DP', `diag2` = le Z) : Z04801 + maladie, + symptôme, + Z80 → conformes (ou retypées en CMD 28) ;
+Z04801 sans DR → Z autonome redressé ; Z04802 + affection → Z autonome redressé, l'affection ajoutée aux DAS, ré-inscrit
+avec un hash qui porte le Z et l'affection ; dépistage Z11–Z13 → retiré (quarantaine).
+
+**Partie 4 du brief — toute sortie antérieure est périmée, une exécution remplace tout** :
+
+- le complément de registre `registre_<C>_redressement_z.parquet` est **régénéré en bloc** : recalculé depuis l'archive
+  sans lire le complément précédent, puis écrit à sa place (le précédent est compté au rapport : lignes précédentes, dont
+  reconduites). L'append-only du §31.4 est abandonné pour ce fichier, sur instruction ; `registre_<C>.parquet` (les
+  inscriptions d'époque) n'est toujours jamais réécrit ;
+- **garde-fou « campagne tirée après »** : si un fichier du registre d'une AUTRE campagne (hors complément) porte une
+  date d'inscription postérieure à celle du complément précédent — ou la même date avec un fichier écrit après lui —,
+  l'étape s'arrête avant toute écriture, message « QUESTION à trancher avant de relancer (arbitrage humain) : que
+  deviennent ces campagnes — re-tirage, ou maintien du complément précédent ? Rien n'est écrit. » ;
+- l'archive `scenarios_<C>_avant_redressement_z.parquet` n'est jamais ré-écrasée ; tout rejeu en repart ;
+- les `tracage_redressement_z_<C>.csv` et `retraits_<C>.csv` d'une exécution d'avant ce lot sont supprimés par l'étape
+  (remplacés par les parquet), suppression annoncée sur la console.
+
+**Partie 5 — liste de travail** : `revue_verdicts_z(df, doctrine)` (helpers) et `etape_revue_verdicts_z(campagne)`
+(etapes), appelée par le redressement : `60_export_final/revue_verdicts_z.parquet` + méta. Une ligne par code Z du
+référentiel (638) — `code`, `libelle`, `verdict`, `action`, `au_referentiel`, `n_diag2_long`, `n_mdp_long`,
+`n_diag2_court`, `n_mdp_court`, `n_total` — triée par volume décroissant. Lecture seule ; aucun verdict modifié.
+
+**Rapport** `rapport_redressement_z_<C>.txt` : cinq statuts par branche, S2, retraits par motif et par code Z, retraits
+conservateurs, doublons, Z hors kit, quarantaine du redressement, complément (nouvelles, déjà ailleurs, précédentes,
+reconduites), correspondance, liste de revue, contrôles. Méta du livrable réparé : clé `arbitrages_2026_12_28`.
+
+### 32.7 Empreinte canonique des longs : dit AVANT les passes — elle ne doit PAS changer
+
+Écrit avant de lancer les passes finales (procédure `CLAUDE.md` §3). L'empreinte canonique (campagne fixture C2,
+`52ba5b921d0d9c90`) ne doit pas changer, pour trois raisons vérifiables sans la calculer :
+
+1. aucun des 30 codes dont le verdict change (Z04800, Z04801, Z04802, Z015, Z11*, Z12*, Z13*) n'existe dans la base
+   fictive de la suite (les séjours Z y sont Z511 aléatoire et les `FIXTURES_Z` : Z431, Z940, Z038, Z350, Z421, Z090,
+   Z712, Z450, Z370) : la règle rend, séjour par séjour, exactement ce qu'elle rendait ;
+2. les branches ajoutées à `construire_mdp_diag2` ne s'exécutent que pour les deux actions nouvelles ;
+3. le reste du lot ajoute des comptes (bilan à l'habillage, lu après coup), des métas, un rapport et des fichiers du
+   redressement — rien qui entre dans la sélection, le tirage ou l'habillage d'une ligne.
+
+La signature de la doctrine change (c'est voulu) : elle est une clé de garde des magasins, pas une entrée de l'empreinte.
+Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test : non touchées. `tests/ancien_20260914/` : non touché.
+Si l'empreinte changeait, ce serait un défaut du lot, à instruire — pas une valeur à recopier.
+
+### 32.8 Écarts (au brief, aux comportements antérieurs)
+
+- **Deux codes d'action** (`Z_IMPOSE`, `Z_IMPOSE_DAS`) là où le brief nomme « une action, deux variantes » : la table
+  verdict → action est un texte → un code ; deux verdicts, deux codes.
+- **Z04802 avec un DR en Z** : cas que le brief ne couvre pas (« tout dr (maladie valide ou symptôme) ») ; écarté sous un
+  motif propre, jamais deviné (Q163).
+- **Rapport resté en `.txt`** alors que Q162 révisée dit « TOUS les fichiers » en parquet : il est gardé au format des
+  autres rapports du pipeline (texte lisible) ; toutes les TABLES sont en parquet (Q168).
+- **Suppression des CSV périmés** par l'étape (deux fichiers nommés, de sa propre production antérieure) : lecture de
+  « plus de CSV » et de « la ré-exécution remplace tout ».
+- **Complément de registre** : n'est plus append-only (instruction, partie 4) — les tests du §31 qui l'affirmaient sont
+  réécrits.
+- **Critère « tirée après »** : le brief ne le définit pas ; choisi = date d'inscription au registre, départagée par la
+  date d'écriture du fichier à date égale (Q166).
+- **Retypage limité à l'effet de Q145** (32.6, point 7).
+- **Liste de revue** : lue sur l'ARCHIVE quand elle existe (« le C1 courant » réparé ne contient plus les codes en
+  quarantaine : c'est leur volume d'origine qui éclaire l'arbitrage) ; les codes rencontrés mais absents du référentiel y
+  figurent aussi (`au_referentiel = FALSE`) ; nom de fichier sans identifiant de campagne, tel que le brief le donne (Q167).
+- **Pas de fixture « Z imposé » dans la base fictive** : y ajouter des séjours Z04801 / Z04802 changerait la population
+  tirée, donc l'empreinte canonique. L'action est exercée par les tests unitaires et par la fixture du redressement, pas
+  de bout en bout depuis l'extraction (Q165). En conséquence le test d'extraction « une fixture par motif d'écart » exclut
+  nommément le motif nouveau et vérifie son absence du méta.
+- **Test `REQUALIFIER` existant** : l'exemple Z04802 (qui n'est plus requalifié) est remplacé par Z04880.
+- **`ids_statuts_mixtes` et `n_conformes_dpec_q145`** (comptes du §31) disparaissent : sans objet après Q158 et Q157.
+
+### 32.9 Tests et vérifications
+
+**Base verte avant tout changement** (copie figée de `82dd8a0`) : helpers 447 / 450 (sans / avec arrow), SQLite 244 / 244,
+démo et notebooks 01 et 02 verts dans les deux modes, empreinte `52ba5b921d0d9c90`.
+
+**Helpers** : mapping à sept actions et effectifs v2 ; verdicts exacts du CSV v2 (les 4 codes, les 26 codes et eux
+seuls) ; Z04801 × {maladie, symptôme, vide, Z80} — les quatre sorts, jamais requalifié — ; Z04802 × {maladie, symptôme,
+déjà en DAS, vide} — affection en DAS, dédup, `diag2` vide — ; classe « Séance polysomno » conservée ; bilan à l'habillage
+(Q149 / Q152) ; bloc redressement réécrit sur une fixture de 54 lignes (longs 25 = 6 conformes + 0 retypée + 5 redressées
++ 2 requalifiées + 12 retirées ; courts 29 = 6 + 2 + 6 + 2 + 13), dont Q157, Q158, Q161, complément en bloc, extraits,
+liste de revue ; valeurs figées nouvelles calculées hors R (sha256) : `1f1f806bae9b1cfb` (`mdp:Z04802|E785 I10`),
+`96cbf1b0ffadbe4c` (`mdp:Z04802|I10 N189`), `73d3d9e6bf025fe4` (`I10 N189`).
+
+**SQLite** : étape de bout en bout — écart ajouté à la fixture (dépistage Z123, quarantaine de la v2 : 10 lignes retirées
+par branche), fichiers parquet et leurs métas, correspondance complète, rejeu (tout remplacé, CSV périmés supprimés,
+tableau de bord Q153), garde-fou « campagne tirée après » (stop, rien écrit), liste de revue ; rapport de finalisation
+(section 5d).
+
+**Passes finales, sur copies figées du dépôt (2026-12-28)** :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 456 assertions vertes | 459 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 245 assertions vertes | 245 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 102 scénarios (255 longs, 1 847 courts), 160 profils, `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts | idem |
+
+Par rapport à la base verte : helpers +9 (447 → 456, 450 → 459), SQLite +1 (244 → 245) ; volumes de la démo inchangés.
+Empreinte canonique des longs : `52ba5b921d0d9c90` (39 lignes × 38 colonnes), INCHANGÉE dans les deux modes, comme dit en
+32.7. Recettes d'identifiants et leurs valeurs de test : intactes. `tests/ancien_20260914/` : intact (`git diff` vide).
+
+Déroulé exact : une première passe complète a rendu SQLite, démo et notebooks verts et la suite helpers rouge sur un seul
+test (structure du notebook 03 : les lignes « QUAND » du nouveau chunk n'étaient pas dans ses six premières lignes). Seul
+`03_outils_maintenance.Rmd` a été modifié ensuite (comparaison de dossiers à l'appui) ; la suite helpers a été rejouée
+dans les deux modes sur l'état final. SQLite, démo et notebooks 01 / 02 ne lisent pas ce fichier et n'ont pas été rejoués.
+
+Trois défauts trouvés par les essais intermédiaires et corrigés avant ces passes : (1) le test d'extraction « une fixture
+par motif d'écart » (32.8) ; (2) le bilan de l'habillage était d'abord écrit DANS le dossier des lots habillés, que la
+suite lit comme un jeu de parquet — déplacé à côté ; (3) le méta de la liste de travail nommait le livrable au lieu de
+l'archive quand elle est produite par le redressement — `etape_revue_verdicts_z` reçoit désormais le nom de sa source.
+
+**Non vérifié** : l'étape n'a jamais tourné sur le vrai C1 (poste sécurisé) — les volumes réels par statut, le nombre de
+retraits conservateurs, de doublons et de retypées ne seront connus qu'à ce moment-là. L'action Z imposé n'est pas
+exercée depuis l'extraction (pas de fixture dans la base fictive, Q165). Le coût réel de la régénération des quatre
+magasins sous la v2 n'est pas mesuré.
+
+### 32.10 Questions (aucune action non autorisée)
+
+- **Q163** — Bilan préopératoire (Z04802) dont le DR est lui-même un code Z. *Situation* : la règle dictée dit « tout DR,
+  maladie ou symptôme, passe en DAS » et ne dit rien d'un DR en Z. *Exemple* : DP Z04802, DR Z95.0 (porteur d'un
+  stimulateur cardiaque) ou DR Z80.3 (antécédent familial de cancer du sein). *Aujourd'hui* : le séjour est écarté et
+  compté sous un motif à son nom. *Options* : (A) laisser écarté — aucun scénario de ce type, le compte dira si le cas
+  existe ; (B) passer aussi le Z en DAS — le scénario existe, avec un état (porteur de stimulateur) en diagnostic associé,
+  ce qui est cliniquement naturel pour un bilan préopératoire ; (C) n'admettre que les Z de la liste « admis en DR ».
+  *Recommandation* : A jusqu'à la mesure sur le poste réel, puis B si le volume le justifie.
+- **Q164** — Les autres codes Z04 restent « requalifier ». *Situation* : la v2 corrige Z04800, Z04801, Z04802 ; les huit
+  autres codes de la catégorie (Z040 à Z046, Z04880) sont inchangés, comme demandé. *Exemple* : Z04880 (« autres examens
+  et mises en observation pour d'autres raisons précisées ») avec un DR d'épilepsie est requalifié — l'épilepsie devient
+  le diagnostic principal — alors que le même séjour codé Z04800 garde l'examen en tête. *Options* : (A) rien — Z040–Z046
+  sont des examens médico-légaux ou après accident, où « la lésion constatée devient le DP » se défend ; (B) le médecin
+  DIM statue sur Z04880 dans une version suivante du CSV. *Recommandation* : B pour le seul Z04880, à partir de son volume
+  dans `revue_verdicts_z.parquet`.
+- **Q165** — L'action Z imposé n'est pas exercée de bout en bout par la base fictive. *Situation* : la base de test ne
+  contient aucun séjour Z04801 / Z04802 ; en ajouter modifie la population tirée, donc l'empreinte canonique des longs
+  (troisième invariant). *Exemple* : huit séjours Z04802 + I10 ajoutés au millésime 26 feraient apparaître, dans la
+  campagne de test, des scénarios « bilan préopératoire avec HTA en DAS » — et changeraient `52ba5b921d0d9c90`. *Options* :
+  (A) rester ainsi — l'action est couverte par les tests unitaires et par le redressement ; (B) ajouter les fixtures et
+  proposer une nouvelle empreinte, justifiée d'avance au journal, par un chantier dédié. *Recommandation* : B, dans un
+  micro-lot séparé, avant le premier tirage réel sous la v2.
+- **Q166** — Comment reconnaître « une campagne tirée après le complément ». *Situation* : le garde-fou compare la date
+  d'inscription au registre de chaque autre campagne à celle du complément précédent ; à date égale, il compare la date
+  d'écriture des fichiers. *Exemple* : C1 redressé le matin du 5 janvier, C2 finalisée l'après-midi du même jour — c'est
+  l'heure d'écriture des deux fichiers qui tranche ; si le dossier a été recopié entre-temps sans conserver les dates, le
+  garde-fou peut se tromper dans les deux sens. *Options* : (A) garder ce critère ; (B) plus strict : à date égale, s'arrêter
+  toujours et demander ; (C) inscrire l'horodatage complet au registre (changement de schéma du registre). *Recommandation* :
+  B — un arrêt de trop coûte une question, un arrêt manqué coûte un anti-doublon.
+- **Q167** — Liste de travail des verdicts : source, périmètre et nom. *Situation* : le brief demande « le volume dans le
+  C1 courant » ; après redressement, le C1 courant ne contient plus les codes en quarantaine. *Exemple* : Z123 (dépistage
+  du cancer du sein) compte 0 dans le livrable réparé, mais son volume d'origine est justement ce qu'il faut pour décider
+  de le sortir de quarantaine. *Fait* : la liste lit l'archive d'avant redressement ; elle ajoute les codes rencontrés
+  absents du référentiel ; le fichier s'appelle `revue_verdicts_z.parquet`, sans nom de campagne (une seconde campagne
+  redressée l'écraserait). *Options* : (A) valider ; (B) lire le livrable réparé ; (C) deux jeux de colonnes (avant /
+  après) ; et suffixer ou non le nom par la campagne. *Recommandation* : A, avec le suffixe de campagne le jour où une
+  seconde campagne est redressée.
+- **Q168** — Le rapport du redressement reste un fichier texte. *Situation* : Q162 révisée dit « tous les fichiers en
+  parquet » ; les tables le sont, le rapport non. *Exemple* : `rapport_redressement_z_C1.txt` se lit à l'écran comme les
+  rapports d'extraction, d'adoption et de finalisation ; ses chiffres sont aussi dans le méta du livrable (yaml).
+  *Options* : (A) le garder en texte ; (B) y ajouter une table parquet des comptes (statut × branche × motif).
+  *Recommandation* : A.
+- **Q169** — Affection d'un bilan préopératoire absente du kit de codage. *Situation* : l'affection du DR est validée
+  contre le kit avant d'entrer en DAS ; non admise, elle est remplacée par son ancêtre codable ; sans ancêtre, elle n'est
+  pas ajoutée (comptée). *Exemple* : DP Z04802, DR K35.8 non admis en DAS au kit → remplacé par K35 s'il est codable ;
+  sinon le scénario devient un bilan préopératoire SANS affection, et le code d'origine n'est plus lisible nulle part dans
+  le livrable (pour un requalifié il reste dans `requalif` ; ici non). *Options* : (A) accepter — le cas est compté au
+  rapport ; (B) écarter le séjour plutôt que de livrer un bilan amputé de son affection ; (C) garder le code d'origine
+  dans une colonne d'audit. *Recommandation* : A tant que le compte « non ajoutés » reste à zéro ou marginal sur le poste
+  réel, B sinon.
+- **Q170** — Les lignes « retypées » ne sont dans aucun extrait pour l'aval. *Situation* : leur contenu ne change pas,
+  seule la classe de typologie change ; elles ne sont donc ni « à refabriquer » ni « à supprimer ». *Exemple* : une
+  chimiothérapie Z511 + cancer en CMD 28 passe de « Séances simples » à « Séance chimiothérapie simple adulte » dans
+  `scenarios_C1.parquet` ; l'équipe génération, qui travaille en delta, garde l'ancienne classe dans ses propres tables
+  tant qu'elle ne recharge pas le livrable entier. *Options* : (A) rien — la table de traçage les liste (statut
+  `retype`) ; (B) un troisième extrait « classe à mettre à jour » (identifiant, ancienne classe, nouvelle classe).
+  *Recommandation* : B si l'aval stocke la classe, A sinon — à demander à l'équipe génération.
+
+Questions toujours ouvertes des sections précédentes : Q120 à Q128, Q134, Q137.

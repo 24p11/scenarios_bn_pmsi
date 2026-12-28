@@ -117,7 +117,7 @@ dans le livrable de la campagne et inscrit au registre (branche `court`).
 | `40_campagnes/<C>/habille/` | `etape_habillage_longs`, `etape_tirage_courts` | les lignes habillées (modes, durée, `repli_admin`) | finalisation |
 | `60_export_final/scenarios_<C>.parquet` | `etape_finalisation`, `etape_adopter_campagne` | LE livrable de la campagne, deux branches, union de schémas | livraison, revue |
 | `50_registre/registre_<C>.parquet` | finalisation, rétro-inscription, adoption | la mémoire : un scénario par ligne, deux branches | sélection et tirage courts des campagnes suivantes |
-| `60_export_final/scenarios_<C>_avant_redressement_z.parquet`, `tracage_redressement_z_<C>.csv`, `scenarios_<C>_comp.parquet`, `retraits_<C>.csv`, `50_registre/registre_<C>_redressement_z.parquet` | `etape_redresser_campagne` | redressement d'une campagne d'ancienne génération sous la nouvelle nomenclature Z (§31) : archive (audit seulement), table de traçage (document maître), extraits à refabriquer / à supprimer, complément de registre (nouvelle identité des scénarios Z) | aval (génération en delta), campagnes suivantes (anti-doublon) |
+| `60_export_final/scenarios_<C>_avant_redressement_z.parquet`, `tracage_redressement_z_<C>.parquet`, `scenarios_<C>_comp.parquet`, `retraits_<C>.parquet`, `revue_verdicts_z.parquet` (chacun avec son `_meta.yaml`), `50_registre/registre_<C>_redressement_z.parquet` | `etape_redresser_campagne` (la revue seule : `etape_revue_verdicts_z`) | redressement d'une campagne d'ancienne génération sous la nouvelle nomenclature Z (§31) : archive (audit seulement), table de traçage (document maître), extraits à refabriquer / à supprimer, complément de registre (nouvelle identité des scénarios Z) | aval (génération en delta), campagnes suivantes (anti-doublon) |
 
 ### Où vit quoi : la carte des dossiers
 
@@ -735,7 +735,11 @@ l'extraction, comptés par motif × code) → 23. arbitrages du compte rendu (ty
 contre le kit, C2 rejouée sur registre vierge) → 24. redressement de C1 sous la nouvelle nomenclature Z
 (`etape_redresser_campagne` : livrable réparé depuis le livrable seul, archive, table de traçage, extraits pour l'aval,
 complément de registre — C1 est une tranche permanente du corpus final : son contenu est réparé ET ses scénarios Z sont
-rebranchés à l'anti-doublon).
+rebranchés à l'anti-doublon) → 25. finitions du redressement, action « Z imposé » et version 2 du référentiel
+(guide méthodologique, règle D3 : le Z d'une exploration programmée reste en `mdp`, jamais requalifié — Z04800, Z04801,
+Z015 ; bilan préopératoire Z04802 : `diag2` vide, l'affection en DAS obligatoire ; dépistages Z11–Z13 en quarantaine ;
+redressement : statut « retypé », retrait de l'identifiant entier, doublons retirés, sorties en parquet, complément de
+registre régénéré en bloc avec garde-fou « campagne tirée après », liste de travail `revue_verdicts_z.parquet`).
 Chaque chantier = une section du journal, avec ses questions.
 
 ### I. Livrable unique, nommage, arborescence par étapes

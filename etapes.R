@@ -841,6 +841,9 @@ FICHIER_SELECTION_POP_META  <- function(pop) file.path(DIR_SELECTION(pop), "_met
 DIR_CHUNKS_LONGS            <- function() file.path(DIR_CAMPAGNE(), "chunks")                            # modes historiques : chunks à plat
 DIR_CHUNKS_POP              <- function(pop) file.path(DIR_CHUNKS_LONGS(), pop)                          # quota_dp_fixe : par population
 DIR_HABILLE                 <- function(pop) file.path(DIR_CAMPAGNE(), "habille", pop)
+# §32 (Q149 / Q152) : bilan de la règle Z à l'habillage des longs, lu par la finalisation. À CÔTÉ du dossier des lots (habille/_regle_z_<pop>.yaml), jamais dedans :
+# habille/<pop>/ ne contient que des lots parquet (il se lit comme un jeu de données).
+FICHIER_BILAN_REGLE_Z       <- function(pop) file.path(dirname(DIR_HABILLE(pop)), "_regle_z_" %+% pop %+% ".yaml")
 DIR_REGISTRE                <- function() file.path(ns(DIR_REGISTRE_M), "registre_tirages")
 FICHIER_LIVRABLE            <- function(campagne = CAMPAGNE) file.path(ns(DIR_EXPORT_FINAL), "scenarios_" %+% campagne %+% ".parquet")
 DIR_LIVRABLE_PARTS          <- function(campagne = CAMPAGNE) file.path(ns(DIR_EXPORT_FINAL), "scenarios_" %+% campagne)         # repli au-delà de SEUIL_MONOFICHIER
@@ -1372,8 +1375,10 @@ etape_tirage_courts <- function(chunk_range = NULL, budget = NB_CRH_CIBLE_COURTS
   # strate = les 6 pivots (même périmètre ANS_COURTS que v_admin_courts) ; jamais de NA silencieux. Colonnes apportées COLS_ADMIN_COURTS
   # (§26) : type_unite est tiré AVEC la tenue (modes, mdp), pondéré par n, même repli — pas un tirage séparé.
   set.seed(seed_courts() + 1e6)
-  df_scenarios <- habiller_admin(df_tirage, df_v_admin_courts, niveaux = list(PIVOTS_COURTS), cols_apport = COLS_ADMIN_COURTS, nb_variantes = NB_VARIANTES_ADMIN_COURTS, etiquette = "courts", suffixer_id = TRUE, ik = charger_kit("etape_tirage_courts"))
+  df_scenarios <- habiller_admin(df_tirage, df_v_admin_courts, niveaux = list(PIVOTS_COURTS), cols_apport = COLS_ADMIN_COURTS, nb_variantes = NB_VARIANTES_ADMIN_COURTS, etiquette = "courts", suffixer_id = TRUE, ik = charger_kit("etape_tirage_courts"), bilan = (env_hab <- new.env()))
+  ro_hab <- env_hab$das_obligatoire; dpec_sel <- df_scenarios$DPEC
   df_scenarios <- typologie_sejour(df_scenarios, typo, col_age = "age", col_duree = "duree")   # Q145 actée (§30) : code Z relu dans le mdp de la tenue, APRÈS l'habillage
+  bilan_z <- bilan_regle_z_habillage(dpec_sel, df_scenarios$DPEC, ro_hab)   # Q149 / Q152 (§32) : divergences de classe et DAS obligatoires, comptés au méta puis au rapport
   rm(df_tirage)
   creer_dossiers(DIR_HABILLE_COURTS()); f_out <- FICHIER_COURTS_CAMPAGNE()
   arrow::write_parquet(df_scenarios, f_out)
@@ -1382,7 +1387,7 @@ etape_tirage_courts <- function(chunk_range = NULL, budget = NB_CRH_CIBLE_COURTS
                n_pivots_tirable = nrow(df_pivots), n_pivots_tires = nrow(p), n_pivots_vierges = sum(p$origine_profil == "vierge"), n_pivots_recycles = sum(p$origine_profil == "recycle"),
                scenarios_demandes = bc$budget, scenarios_gardes = n_gardes, scenarios_elimines = bc$budget - n_gardes, n_lignes = nrow(df_scenarios),
                ANS_COURTS = as.integer(ANS_COURTS), recette_id_courts = RECETTE_ID_COURTS, REGISTRE_ACTIF = isTRUE(REGISTRE_ACTIF), seed_base = seed_courts(),
-               NB_VARIANTES_ADMIN_COURTS = NB_VARIANTES_ADMIN_COURTS, lignes_attendues = as.integer(n_gardes * NB_VARIANTES_ADMIN_COURTS), fichier = basename(f_out),
+               NB_VARIANTES_ADMIN_COURTS = NB_VARIANTES_ADMIN_COURTS, lignes_attendues = as.integer(n_gardes * NB_VARIANTES_ADMIN_COURTS), fichier = basename(f_out), regle_z_habillage = bilan_z,
                doctrine_kit = list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, pivots_exclus_dp_interdit = ex_kit$n, scenarios_potentiels = pot_kit, dp_exclus = as.list(ex_kit$codes), legende_scenarios_potentiels = LEGENDE_SCENARIOS_POTENTIELS,
                                    pivots_exclus_graine_hors_kit = ex_kit$n_graine, note_graine = "les pivots courts ne portent pas de graine (DAS entièrement tirés dans des références filtrées) : garde « graine hors kit » sans objet côté courts"))
   yaml::write_yaml(meta, FICHIER_COURTS_CAMPAGNE_META())
@@ -1703,18 +1708,21 @@ etape_habillage_longs <- function(populations = names(POPULATIONS)){
       if(!file.exists(f_side)){ cat("population ", pop, " : aucun chunk, sautée\n", sep = ""); next }
       side <- yaml::read_yaml(f_side); presents <- list.files(dir_ch, pattern = "^longs_chunk_[0-9]{4}\\.parquet$")
       if(length(presents) < side$nb_chunks) stop(sprintf("etape_habillage_longs : population %s : %d / %d chunks présents. Lancez etape_tirage_das_longs() (plages manquantes) d'abord.", pop, length(presents), side$nb_chunks), call. = FALSE)
-      dir_h <- DIR_HABILLE(pop); unlink(dir_h, recursive = TRUE); dir.create(dir_h, recursive = TRUE)
-      ipop <- match(pop, names(POPULATIONS))
+      dir_h <- DIR_HABILLE(pop); unlink(dir_h, recursive = TRUE); dir.create(dir_h, recursive = TRUE); unlink(FICHIER_BILAN_REGLE_Z(pop))
+      ipop <- match(pop, names(POPULATIONS)); bilan_z <- NULL
       lire_chunks_par_lots(dir_ch, "longs", LOT_CHUNKS_FINALISATION, function(d, i_lot){
         d <- typologie_sejour(d, typo, col_age = "age", col_duree = "duree", duree_defaut = 3); d$population <- pop
         set.seed(SEED + 4e6 + 1e4 * ipop + i_lot)
-        h <- habiller_admin(d, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs " %+% pop, suffixer_id = TRUE, ik = ik_hab)
+        h <- habiller_admin(d, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs " %+% pop, suffixer_id = TRUE, ik = ik_hab, bilan = (env_hab <- new.env()))
         # Q145 actée (§30) : la typologie relit le code Z dans le mdp de la TENUE — recalculée APRÈS l'habillage, même convention de durée (3, constante)
+        ro_hab <- env_hab$das_obligatoire; dpec_sel <- h$DPEC
         h <- typologie_sejour(h, typo, col_age = "age", col_duree = ".aucune", duree_defaut = 3)
+        bilan_z <<- cumuler_bilans_regle_z(bilan_z, bilan_regle_z_habillage(dpec_sel, h$DPEC, ro_hab))   # Q149 / Q152 (§32)
         f <- file.path(dir_h, sprintf("lot_%04d.parquet", i_lot)); arrow::write_parquet(h, f)
         rp <- table(h$repli_admin)
         cat(sprintf("  %s lot %04d : %d scénarios -> %d lignes habillées (repli_admin : %s)\n", pop, i_lot, nrow(d), nrow(h), paste(names(rp), rp, sep = "=", collapse = ", ")))
       })
+      if(!is.null(bilan_z)) yaml::write_yaml(bilan_z, FICHIER_BILAN_REGLE_Z(pop))
       fichiers <- c(fichiers, list.files(dir_h, full.names = TRUE))
     }
     rm(df_v_admin_longs); gc()
@@ -1729,7 +1737,9 @@ etape_habillage_longs <- function(populations = names(POPULATIONS)){
   # des anciens scripts, un profil sans diag2 = une ligne) — le code Z d'un Z autonome y est tiré ICI, au poids de ref_z_autonomes,
   # juste avant l'habillage (pas de quota par code Z dans ces modes : écart consigné ; le mode campagne quota_dp_fixe le pose à la sélection).
   if(any(is.na(df_tirage$diag2))) df_tirage <- tirer_z_autonomes(df_tirage, lire_ref_z_autonomes("etape_habillage_longs"), "long", charger_kit("etape_habillage_longs"))
-  df_scenarios <- habiller_admin(df_tirage, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs", suffixer_id = TRUE, ik = charger_kit("etape_habillage_longs"))
+  df_scenarios <- habiller_admin(df_tirage, df_v_admin_longs, NIVEAUX_REPLI_ADMIN, c(COLS_ADMIN, "duree"), NB_VARIANTES_ADMIN_LONGS, NULL, "longs", suffixer_id = TRUE, ik = charger_kit("etape_habillage_longs"), bilan = (env_hab <- new.env()))
+  # Q152 (§32) : DAS obligatoires comptés au rapport ; Q151 actée : dans ces modes secondaires la typologie n'est PAS relue après l'habillage (identité avec les anciens scripts)
+  { rap_z <- etat_tirage("rapport", list()); rap_z$regle_z_longs <- list(long = bilan_regle_z_habillage(ro = env_hab$das_obligatoire)); poser_tirage("rapport", rap_z) }
   rm(df_tirage, df_v_admin_longs)
   poser_tirage("df_scenarios_longs", df_scenarios)
   if(exists("df_tirage_longs", envir = ETAPES_ENV, inherits = FALSE)) rm("df_tirage_longs", envir = ETAPES_ENV)
@@ -1798,6 +1808,11 @@ etape_finalisation <- function(fusionner = NULL, populations = names(POPULATIONS
   kit_ctl <- list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison, courts = controle_kit(df_c, ik), longs = list())
   rapport$courts_tirage_n <- if(!is.null(cs$meta$scenarios_gardes)) cs$meta$scenarios_gardes else NA
   rapport$courts_meta <- cs$meta
+  # Q149 / Q152 (§32) : bilans de la règle Z à l'habillage (courts : méta du tirage ; longs : un fichier par population, ou la session en mode secondaire)
+  rapport$regle_z_habillage <- c(list(sejours_courts = cs$meta$regle_z_habillage),
+                                 if(fixe) { bl <- lapply(stats::setNames(populations, "longs " %+% populations), function(pop) lire_meta_si_present(FICHIER_BILAN_REGLE_Z(pop))); bl[!vapply(bl, is.null, logical(1))] }
+                                 else stats::setNames(rapport$regle_z_longs, if(length(rapport$regle_z_longs)) "sejours_longs" else character(0)))
+  rapport$regle_z_habillage <- rapport$regle_z_habillage[!vapply(rapport$regle_z_habillage, is.null, logical(1))]
   rapport$courts <- stats_branche(df_c, PIVOTS_COURTS, ctx$codes_imprecis, c("diag2", "diagnostic_associes"))
   rapport$courts$habillage <- controle_habillage(df_c, COLS_ADMIN_COURTS, DUREE_COURTS, NB_VARIANTES_ADMIN_COURTS); rapport$courts$scenarios <- dplyr::n_distinct(id_scenario_base(df_c$id_scenario))   # zéro NA aussi sur type_unite (§26)
   cat("- Séjours courts de la campagne ", CAMPAGNE, " relus depuis ", FICHIER_COURTS_CAMPAGNE(), " : ", nrow(df_c), " lignes, ", rapport$courts$scenarios, " scénarios\n", sep = "")
@@ -1882,6 +1897,7 @@ etape_finalisation <- function(fusionner = NULL, populations = names(POPULATIONS
                    habillage_longs = list(NB_VARIANTES_ADMIN_LONGS = NB_VARIANTES_ADMIN_LONGS, lignes_attendues = if(fixe) sum(vapply(resultats, function(r) r$habillage$lignes_attendues, integer(1))) else rapport$longs$habillage$lignes_attendues,
                                           na_habillage = na_hab_longs, repli_admin = if(fixe) lapply(resultats, function(r) stats::setNames(as.list(r$habillage$repli$n), r$habillage$repli$niveau)) else stats::setNames(as.list(rapport$longs$habillage$repli$n), rapport$longs$habillage$repli$niveau)),
                    contrat_diag2 = list(nullable = TRUE, note = NOTE_DIAG2_NULLABLE, version_doctrine_z = signature_doctrine_z(doctrine_z_courante())),   # §29 : changement de contrat pour l'aval
+                   regle_z_habillage = c(rapport$regle_z_habillage, list(note = "bilan de la règle Z à l'habillage (journal §32). das_obligatoire : codes imposés par la tenue, validés contre le kit avant ajout — n_sans_repli = NON AJOUTÉS faute d'ancêtre codable (Q152). typologie : lignes dont la classe DPEC du livrable (relue après l'habillage, code Z du mdp lu) diffère de la classe de la sélection, celle des plafonds de classe et du registre ; pas d'alignement, la classe du livrable fait foi (Q149)")),
                    notes_colonnes = NOTES_COLONNES_REGLE_Z,   # §29 (Q2) : requalif = famille AUDIT (Q141 actée), jamais dans un prompt ; das_obligatoire = mécanique générique
                    notes_familles = list(audit = NOTE_POIDS, contexte_sejour = NOTE_TYPE_UNITE, diagnostics = NOTE_DIAG2_NULLABLE, tracabilite = "id_scenario = id_profil-variante (jeu de DAS, inscrit au registre), UNIQUE par ligne du livrable toutes branches ; suffixe -aN = tenue admin N >= 2 quand NB_VARIANTES_ADMIN_LONGS / _COURTS > 1 (raffinement sous le registre)"),
                    colonnes_na_par_branche = liv$colonnes_na,
@@ -2041,6 +2057,9 @@ rapport_finalisation <- function(fixe, rapport, resultats, meta_tirage, ctx, liv
                 "   légende : " %+% LEGENDE_SCENARIOS_POTENTIELS)
     anomalies <- anomalies + a_kit
   }
+  rz <- rapport$regle_z_habillage
+  if(length(rz)) lignes <- c(lignes, "", "== 5d. Règle Z à l'habillage (information, hors TOTAL anomalies) : DAS obligatoires validés contre le kit ; classe DPEC de la sélection (plafonds, registre) / du livrable (qui fait foi) ==",
+                             unlist(lapply(names(rz), function(nm) c(ligne_das_obligatoire_regle_z(nm, rz[[nm]]$das_obligatoire), ligne_typologie_regle_z(nm, rz[[nm]]$typologie))), use.names = FALSE))
   c(lignes, "TOTAL anomalies = " %+% anomalies, "",
     "Livrables : " %+% basename(if(liv$forme == "monofichier") FICHIER_LIVRABLE() else DIR_LIVRABLE_PARTS()) %+% " (+ " %+% basename(FICHIER_LIVRABLE_META()) %+% ") ; " %+% basename(FICHIER_REVUE()) %+% " (" %+% nrow(df_revue) %+% " scénarios) ; " %+%
       basename(FICHIER_TOP30()) %+% (if(length(f_reg)) " ; " %+% basename(f_reg) else "") %+% " — dans " %+% DIR_EXPORT_FINAL)
@@ -2258,27 +2277,56 @@ etape_adopter_campagne <- function(campagne = "C1", source_longs = NULL, fichier
   banniere_fin("etape_adopter_campagne", t0, c(liv$fichiers, FICHIER_LIVRABLE_META(campagne), FICHIER_RAPPORT_ADOPTION(campagne), f_reg, copies))
 }
 
-## ---- 3bis. Redressement d'une campagne d'ANCIENNE génération sous la nouvelle nomenclature Z (journal §31) ----
-# Fichiers du redressement, tous à côté du livrable (<profil>/60_export_final/) :
+## ---- 3bis. Redressement d'une campagne d'ANCIENNE génération sous la nouvelle nomenclature Z (journal §31, finitions §32) ----
+# Fichiers du redressement, tous à côté du livrable (<profil>/60_export_final/), TOUS en parquet avec un méta <nom>_meta.yaml (Q162 révisée) :
 #   scenarios_<C>.parquet                           le livrable RÉPARÉ — le seul qui fasse foi pour l'aval ;
 #   scenarios_<C>_avant_redressement_z.parquet      l'ARCHIVE (+ son méta) : comparaison et audit uniquement — ne jamais livrer ni ré-inscrire ;
-#   tracage_redressement_z_<C>.csv                  la TABLE DE TRAÇAGE (document maître : chaque ligne, son statut, avant / après, statut CRH) ;
-#   scenarios_<C>_comp.parquet (+ méta)             extrait : les scénarios dont le contenu a changé, corrigés — à refabriquer ;
-#   retraits_<C>.csv                                extrait : les id_scenario retirés, avec motif — CRH à supprimer ;
-#   rapport_redressement_z_<C>.txt                  le rapport.
-FICHIER_TRACAGE_REDRESSEMENT <- function(campagne) file.path(ns(DIR_EXPORT_FINAL), "tracage_redressement_z_" %+% campagne %+% ".csv")
-FICHIER_RETRAITS_REDRESSEMENT <- function(campagne) file.path(ns(DIR_EXPORT_FINAL), "retraits_" %+% campagne %+% ".csv")
+#   tracage_redressement_z_<C>.parquet              la TABLE DE TRAÇAGE (document maître : chaque ligne, son statut, avant / après, statut CRH,
+#                                                   identité d'époque <-> identité ré-inscrite) ;
+#   scenarios_<C>_comp.parquet                      extrait : les scénarios dont le contenu a changé, corrigés — à refabriquer ;
+#   retraits_<C>.parquet                            extrait : les id_scenario retirés, avec motif — CRH à supprimer ;
+#   revue_verdicts_z.parquet                        liste de travail des arbitrages futurs (chaque code Z du référentiel et son volume) ;
+#   rapport_redressement_z_<C>.txt                  le rapport (texte, comme les autres rapports).
+FICHIER_TRACAGE_REDRESSEMENT <- function(campagne) file.path(ns(DIR_EXPORT_FINAL), "tracage_redressement_z_" %+% campagne %+% ".parquet")
+FICHIER_RETRAITS_REDRESSEMENT <- function(campagne) file.path(ns(DIR_EXPORT_FINAL), "retraits_" %+% campagne %+% ".parquet")
 FICHIER_RAPPORT_REDRESSEMENT <- function(campagne) file.path(ns(DIR_EXPORT_FINAL), "rapport_redressement_z_" %+% campagne %+% ".txt")
+FICHIER_REVUE_VERDICTS_Z <- function() file.path(ns(DIR_EXPORT_FINAL), SUFFIXE_REVUE_VERDICTS_Z %+% ".parquet")
+FICHIER_META_TABLE <- function(f) sub("\\.parquet$", "_meta.yaml", f)
 livrable_present <- function(campagne) file.exists(FICHIER_LIVRABLE(campagne)) || dir.exists(DIR_LIVRABLE_PARTS(campagne))
+# Écrit une table du redressement en parquet + son méta, aux conventions du méta du livrable (fichier, campagne, date, origine, lignes, colonnes, types).
+ecrire_table_redressement <- function(d, f, campagne, origine, note, ...){
+  arrow::write_parquet(d, f)
+  yaml::write_yaml(c(list(fichier = basename(f), campagne = campagne, date = as.character(Sys.Date()), origine = origine, lignes = nrow(d), colonnes = as.list(names(d)),
+                          types = as.list(vapply(d, function(x) class(x)[1], character(1))), note = note), list(...)), FICHIER_META_TABLE(f))
+  invisible(f)
+}
+# Liste de travail des arbitrages futurs (§32, partie 5) : revue_verdicts_z.parquet (+ méta). Sans base, lecture seule du livrable : la source est
+# l'ARCHIVE d'avant redressement quand elle existe (les codes en quarantaine ont disparu du livrable réparé : c'est leur volume d'origine qui
+# éclaire l'arbitrage), sinon le livrable courant. Aucun verdict n'est modifié : ils arrivent par une nouvelle version de z_sans_dr.csv.
+# source / campagne_source : passés ensemble par etape_redresser_campagne (la table déjà lue et le livrable d'où elle vient : l'archive).
+etape_revue_verdicts_z <- function(campagne = "C1", source = NULL, doctrine = doctrine_z_courante(), campagne_source = NULL){
+  c_arch <- campagne %+% SUFFIXE_ARCHIVE_REDRESSEMENT
+  if(is.null(source)){ c_src <- if(livrable_present(c_arch)) c_arch else campagne
+    if(!livrable_present(c_src)) stop("etape_revue_verdicts_z : livrable de la campagne " %+% campagne %+% " introuvable (" %+% FICHIER_LIVRABLE(campagne) %+% ").", call. = FALSE)
+    source <- lire_corpus_final(c_src) } else { if(is.null(campagne_source)) stop("etape_revue_verdicts_z : une table passée en source doit être accompagnée de campagne_source (le livrable d'où elle vient, nommé au méta).", call. = FALSE)
+    c_src <- campagne_source }
+  rv <- revue_verdicts_z(source, doctrine); f <- FICHIER_REVUE_VERDICTS_Z()
+  ecrire_table_redressement(rv, f, campagne, "liste de travail des arbitrages Z", "LISTE DE TRAVAIL du médecin DIM : chaque code Z du référentiel z_sans_dr.csv (code, libellé, verdict, action machine) et son volume dans le livrable source — lignes où le code est en diag2, lignes où il est en mdp, par branche —, trié par volume décroissant. Les codes rencontrés mais absents du référentiel sont listés (au_referentiel = FALSE). Aucun verdict n'est modifié par le code : un arbitrage = une nouvelle version du CSV, puis le redressement se rejoue depuis l'archive.",
+                            source = basename(FICHIER_LIVRABLE(c_src)), doctrine_z = signature_doctrine_z(doctrine), codes = nrow(rv), codes_presents = as.integer(sum(rv$n_total > 0)), codes_hors_referentiel = as.integer(sum(!rv$au_referentiel)),
+                            note_diffusion = "fichier INTERNE à la plateforme : aucun seuil. Si ce tableau sort un jour de la plateforme, les effectifs < 11 doivent être masqués.")
+  cat(sprintf("liste de travail des arbitrages Z : %d codes (%d présents dans %s, %d hors référentiel) -> %s (+ méta)\n", nrow(rv), sum(rv$n_total > 0), basename(FICHIER_LIVRABLE(c_src)), sum(!rv$au_referentiel), f))
+  invisible(rv)
+}
 # etape_redresser_campagne(campagne = "C1") — étape SANS BASE, IDEMPOTENTE, les DEUX branches. Depuis le livrable seul :
 #   1. GARDE-FOU DE GÉNÉRATION : le livrable doit être de l'ancienne règle (generation_livrable_z), sinon stop explicite ;
-#   2. ARCHIVE, AVANT toute écriture : l'existant (livrable + méta) est copié sous le suffixe _avant_redressement_z ; l'archive n'est JAMAIS
+#   2. GARDE-FOU DU COMPLÉMENT (§32, partie 4) : si une campagne a été inscrite au registre APRÈS un complément précédent, stop explicite —
+#      régénérer le complément pourrait défaire un anti-doublon dont cette campagne a dépendu : la décision est humaine ;
+#   3. ARCHIVE, AVANT toute écriture : l'existant (livrable + méta) est copié sous le suffixe _avant_redressement_z ; l'archive n'est JAMAIS
 #      ré-écrasée — un rejeu (même doctrine, ou nouvelle version de z_sans_dr.csv) repart TOUJOURS de l'archive : idempotent et rejouable ;
-#   3. chaque ligne passée au référentiel des verdicts (redresser_livrable_z : la fonction de la règle du §29, les référentiels de
-#      referentiels/, le kit pour le DAS obligatoire, la typologie Q145) ; identifiants et hash_das enregistrés : inchangés ;
-#   4. COMPLÉMENT DE REGISTRE (registre_<C>_redressement_z.parquet, étiquette <C>_redressement_z, fichier à part : les inscriptions d'époque
-#      ne sont jamais réécrites) : les scénarios dont le diag2 devient vide sont ré-inscrits sous leur nouvelle identité ;
-#   5. livrable réparé (retirés exclus), table de traçage, deux extraits pour l'aval, méta (origine = redressement), rapport.
+#   4. chaque ligne passée au référentiel des verdicts et aux arbitrages (redresser_livrable_z) ; identifiants et hash_das enregistrés : inchangés ;
+#   5. COMPLÉMENT DE REGISTRE (registre_<C>_redressement_z.parquet, étiquette <C>_redressement_z, fichier à part : les inscriptions d'époque
+#      ne sont jamais réécrites) : RÉGÉNÉRÉ EN BLOC — une exécution remplace TOUTES les sorties d'une exécution précédente (périmées) ;
+#   6. livrable réparé (retirés exclus), table de traçage, deux extraits pour l'aval, liste de revue des verdicts, méta, rapport.
 etape_redresser_campagne <- function(campagne = "C1"){
   if(palier_actif()) stop("etape_redresser_campagne : surcharge de PALIER active : une mesure n'écrit jamais au registre.", call. = FALSE)
   if(!is.character(campagne) || length(campagne) != 1 || !nzchar(campagne)) stop("etape_redresser_campagne : identifiant de campagne obligatoire (ex. \"C1\").", call. = FALSE)
@@ -2287,17 +2335,29 @@ etape_redresser_campagne <- function(campagne = "C1"){
   ml <- lire_meta_si_present(FICHIER_LIVRABLE_META(campagne))
   if(is.null(ml) || !livrable_present(campagne)) stop("etape_redresser_campagne : livrable de la campagne " %+% campagne %+% " introuvable (" %+% FICHIER_LIVRABLE(campagne) %+% " et son méta) : rien à redresser.", call. = FALSE)
   deja <- identical(ml$origine, "redressement"); arch <- livrable_present(c_arch) && file.exists(FICHIER_LIVRABLE_META(c_arch))
-  reg <- lire_registre(DIR_REGISTRE()); reg_c <- reg$lignes[reg$lignes$campagne == campagne, , drop = FALSE]
+  reg <- lire_registre(DIR_REGISTRE()); reg_c <- reg$lignes[reg$lignes$campagne == campagne, , drop = FALSE]; f_reg <- file.path(DIR_REGISTRE(), nom_registre(etiquette))
   stop_registre <- function() if(nrow(reg_c) == 0) stop("etape_redresser_campagne : la campagne " %+% campagne %+% " n'est pas inscrite au registre (" %+% DIR_REGISTRE() %+% ") : le redressement rebranche une campagne INSCRITE à l'anti-doublon. Rien n'est écrit.", call. = FALSE)
   stop_generation <- function(g, quoi) stop("etape_redresser_campagne : ", quoi, " n'est PAS de la génération attendue (ancienne règle mdp / diag2) : ", paste(g$motifs, collapse = " ; "),
                                             ". Le redressement ne s'applique qu'à une campagne tirée AVANT la règle du référentiel Z sans DR (journal §29) ; rien n'est écrit.", call. = FALSE)
+  # Garde-fou du complément (§32, partie 4) : une campagne inscrite APRÈS le complément précédent a été tirée CONTRE lui (ses couples lui étaient exclus)
+  stop_complement <- function(){ if(!file.exists(f_reg)) return(invisible())
+    prec <- reg$lignes[reg$lignes$campagne == etiquette, , drop = FALSE]; d_prec <- if(nrow(prec)) max(as.character(prec$date)) else as.character(as.Date(file.info(f_reg)$mtime))
+    post <- character(0)
+    for(f in reg$fichiers[!basename(reg$fichiers) %in% c(basename(f_reg), nom_registre(campagne))]){
+      l <- normaliser_registre(arrow::read_parquet(f)); if(nrow(l) == 0 || all(grepl(SUFFIXE_REGISTRE_REDRESSEMENT %+% "$", l$campagne))) next
+      d_f <- max(as.character(l$date)); if(d_f > d_prec || (d_f == d_prec && file.info(f)$mtime > file.info(f_reg)$mtime)) post <- c(post, paste(sort(unique(l$campagne)), collapse = ", "))
+    }
+    if(length(post)) stop("etape_redresser_campagne : la ou les campagnes ", paste(post, collapse = " ; "), " ont été inscrites au registre APRÈS le complément de ré-inscription précédent (", basename(f_reg), ", du ", d_prec,
+                          ") : elles ont été tirées CONTRE ce complément. Le régénérer en bloc pourrait retirer des couples dont leur anti-doublon a dépendu, ou en ajouter qu'elles ont déjà produits. ",
+                          "QUESTION à trancher avant de relancer (arbitrage humain) : que deviennent ces campagnes — re-tirage, ou maintien du complément précédent ? Rien n'est écrit.", call. = FALSE)
+  }
   if(deja){
     if(!arch) stop("etape_redresser_campagne : la campagne " %+% campagne %+% " est déjà redressée (méta : origine = redressement) mais son archive (" %+% FICHIER_LIVRABLE(c_arch) %+% " + méta) est absente : le redressement se rejoue TOUJOURS depuis l'archive. Rien n'est écrit.", call. = FALSE)
-    stop_registre()
-    cat("campagne ", campagne, " déjà redressée : REJEU depuis l'archive (", basename(FICHIER_LIVRABLE(c_arch)), "), jamais ré-écrasée\n", sep = "")
+    stop_registre(); stop_complement()
+    cat("campagne ", campagne, " déjà redressée : REJEU depuis l'archive (", basename(FICHIER_LIVRABLE(c_arch)), "), jamais ré-écrasée ; TOUTES les sorties du redressement précédent sont remplacées\n", sep = "")
   } else {
     courant <- lire_corpus_final(campagne); g <- generation_livrable_z(courant, ml); if(!g$ancienne) stop_generation(g, "le livrable " %+% basename(FICHIER_LIVRABLE(campagne)))
-    stop_registre()   # garde-fou de génération d'abord, inscription au registre ensuite — tous deux AVANT l'archive : un refus n'écrit rien
+    stop_registre(); stop_complement()   # garde-fou de génération d'abord, registre ensuite — tous AVANT l'archive : un refus n'écrit rien
     if(arch){
       if(!identical(as.data.frame(lire_corpus_final(c_arch)), as.data.frame(courant))) stop("etape_redresser_campagne : une archive " %+% basename(FICHIER_LIVRABLE(c_arch)) %+% " existe déjà et DIFFÈRE du livrable courant, qui n'est pas marqué « redressement » : situation incohérente, rien n'est écrasé (arbitrage humain).", call. = FALSE)
       cat("archive déjà présente et identique au livrable courant (redressement interrompu avant l'écriture ?) : reprise, archive non ré-écrasée\n")
@@ -2314,22 +2374,29 @@ etape_redresser_campagne <- function(campagne = "C1"){
   doctrine <- doctrine_z_courante(); sig <- signature_doctrine_z(doctrine); ik <- charger_kit("etape_redresser_campagne"); typo <- charger_typo()
   r <- redresser_livrable_z(src, doctrine, ik, typo); tr <- r$tracage; cp <- comptes_redressement(tr)
   if(r$n_id_non_reproduits > 0) stop("etape_redresser_campagne : pour " %+% r$n_id_non_reproduits %+% " ligne(s) à redresser, la recette d'identifiant ne redonne pas l'id_profil enregistré depuis les colonnes du livrable : la nouvelle identité ne peut pas être calculée de façon sûre. Rien n'est écrit au registre ni au livrable.", call. = FALSE)
-  # 4. Complément de registre (fichier à part, append-only : lignes existantes gardées telles quelles, ajouts seulement)
-  cr <- complement_registre_redressement(tr, r$apres, reg$lignes, etiquette); f_reg <- file.path(DIR_REGISTRE(), nom_registre(etiquette))
-  if(cr$n_nouvelles > 0) arrow::write_parquet(cr$lignes, f_reg)
+  # Sorties PÉRIMÉES d'une exécution d'avant le §32 (table de traçage et retraits en CSV) : remplacées par les parquet, donc supprimées
+  vieux <- file.path(ns(DIR_EXPORT_FINAL), c("tracage_redressement_z_" %+% campagne %+% ".csv", "retraits_" %+% campagne %+% ".csv")); vieux <- vieux[file.exists(vieux)]
+  if(length(vieux)){ unlink(vieux); cat("sorties périmées d'un redressement précédent supprimées (remplacées par les parquet) : ", paste(basename(vieux), collapse = ", "), "\n", sep = "") }
+  # 5. Complément de registre : RÉGÉNÉRÉ EN BLOC (fichier à part, remplaçable — jamais le registre principal)
+  cr <- complement_registre_redressement(tr, r$apres, reg$lignes, etiquette)
+  if(nrow(cr$lignes) > 0) arrow::write_parquet(cr$lignes, f_reg) else if(file.exists(f_reg)) unlink(f_reg)
   k <- match(paste(tr$id_profil_reinscrit, tr$hash_das_reinscrit, sep = "\r"), paste(cr$correspondance$id_profil, cr$correspondance$hash_das, sep = "\r"))
-  tr$id_scenario_reinscrit <- cr$correspondance$id_scenario[k]; tr$variante_reinscrite <- cr$correspondance$variante[k]
-  cat(sprintf("complément de registre %s : %d scénario(s) ré-inscrit(s) sous leur nouvelle identité (nouveaux = %d ; déjà au complément = %d) ; déjà au registre sous une autre campagne, non ré-inscrits = %d ; doublons internes (même nouvelle identité, même jeu de DAS) = %d\n",
-              etiquette, nrow(cr$lignes), cr$n_nouvelles, cr$n_existantes, cr$n_deja_ailleurs, cr$n_doublons_internes))
-  # 5. Livrable réparé (retirés exclus), au schéma du livrable (union ordonnée par familles) ; extraits = extraits de la table de traçage
+  tr$id_scenario_reinscrit <- cr$correspondance$id_scenario[k]; tr$variante_reinscrite <- cr$correspondance$variante[k]; tr$campagne_reinscription <- cr$correspondance$campagne[k]
+  n_sans_corr <- as.integer(sum(tr$statut == "redresse_z_autonome" & is.na(tr$id_scenario_reinscrit)))
+  cat(sprintf("complément de registre %s (régénéré en bloc) : %d scénario(s) ré-inscrit(s) sous leur nouvelle identité ; complément précédent = %d ligne(s), dont reconduites = %d ; déjà au registre sous une autre campagne, non ré-inscrits = %d ; doublons internes restants = %d\n",
+              etiquette, nrow(cr$lignes), cr$n_precedentes, cr$n_reconduites, cr$n_deja_ailleurs, cr$n_doublons_internes))
+  # 6. Livrable réparé (retirés exclus), au schéma du livrable (union ordonnée par familles) ; extraits = extraits de la table de traçage
   garde <- tr$statut != "retire"; ap <- r$apres[garde, , drop = FALSE]
   ap_c <- ap[ap$branche == "court", , drop = FALSE]; ap_l <- ap[ap$branche == "long", , drop = FALSE]
   modele <- modele_schema(ap_c, ap_l); modele <- modele[, unlist(familles_colonnes(names(modele)), use.names = FALSE), drop = FALSE]
   liv <- ecrire_livrable(ap_c, list(ap_l), NULL, campagne)
   comp <- harmoniser(r$apres[lignes_comp_redressement(tr), , drop = FALSE], modele); stopifnot(identical(names(comp), liv$colonnes))
   arrow::write_parquet(comp, FICHIER_LIVRABLE(c_comp))
-  retraits <- retraits_redressement(tr); utils::write.csv(retraits, FICHIER_RETRAITS_REDRESSEMENT(campagne), row.names = FALSE, fileEncoding = "UTF-8", na = "")
-  utils::write.csv(tr, FICHIER_TRACAGE_REDRESSEMENT(campagne), row.names = FALSE, fileEncoding = "UTF-8", na = "")
+  retraits <- retraits_redressement(tr)
+  ecrire_table_redressement(retraits, FICHIER_RETRAITS_REDRESSEMENT(campagne), campagne, "extrait du redressement", "EXTRAIT du redressement : les id_scenario RETIRÉS du livrable de " %+% campagne %+% ", avec leur motif — la liste de suppression des CRH. Un identifiant est toujours retiré EN ENTIER (retrait conservateur : dès qu'une tenue l'est). " %+% NOTE_RETRAITS_COURTS %+% ". Exactement un extrait de la table de traçage.",
+                            doctrine_z = sig, tracage = basename(FICHIER_TRACAGE_REDRESSEMENT(campagne)), lignes_retirees = as.integer(sum(tr$statut == "retire")))
+  ecrire_table_redressement(tr, FICHIER_TRACAGE_REDRESSEMENT(campagne), campagne, "table de traçage du redressement", "TABLE DE TRAÇAGE — document maître du redressement : une ligne par ligne du livrable d'origine (id_scenario, branche, tenue), son statut, son statut CRH, son motif de retrait, les colonnes avant / après, et la correspondance COMPLÈTE entre l'identité d'époque (id_profil, id_scenario, variante, hash_das — telle qu'au registre de " %+% campagne %+% " et dans le livrable) et l'identité ré-inscrite (id_profil_reinscrit, id_scenario_reinscrit, variante_reinscrite, hash_das_reinscrit ; campagne_reinscription = l'étiquette du complément, ou la campagne qui portait déjà ce couple).",
+                            doctrine_z = sig, statuts = as.list(STATUTS_REDRESSEMENT), statuts_crh = as.list(STATUT_CRH_REDRESSEMENT))
   # Contrôles du livrable réparé (assertions existantes) : kit (DAS), habillage (aucun NA ajouté), cohérence avec le registre d'époque
   ck <- list(long = controle_kit(ap_l, ik), court = controle_kit(ap_c, ik)); das_hk <- as.integer(ck$long$das_hors_kit + ck$court$das_hors_kit)
   hab <- function(d, cols, per) controle_habillage(d, cols, per)$na_habillage
@@ -2342,21 +2409,25 @@ etape_redresser_campagne <- function(campagne = "C1"){
   comptes <- lapply(stats::setNames(c("long", "court"), c("long", "court")), function(b) c(list(lignes = as.integer(sum(tr$branche == b))), stats::setNames(lapply(STATUTS_REDRESSEMENT, function(s) n_st(b, s)), STATUTS_REDRESSEMENT)))
   comptes$total <- c(list(lignes = nrow(tr)), stats::setNames(lapply(STATUTS_REDRESSEMENT, function(s) as.integer(sum(tr$statut == s))), STATUTS_REDRESSEMENT))
   note_archive <- "ARCHIVE du livrable d'avant redressement : comparaison et audit UNIQUEMENT — ne jamais livrer ni ré-inscrire. L'ancienne version est de toute façon reproductible à l'identique (seed et sources au méta d'adoption, conservé dans le méta de l'archive)."
-  redr <- list(regle = "règle mdp / diag2 du référentiel Z sans DR (journal §29, construire_mdp_diag2) appliquée au couple (DP, DR) reconstitué depuis le livrable : sous l'ancienne règle, mdp = 'DP' et diag2 = Z équivaut à « DP en Z sans DR », (mdp = Z, diag2 = X) à « DP en Z avec le DR X »",
+  fichiers_redr <- list(tracage = basename(FICHIER_TRACAGE_REDRESSEMENT(campagne)), comp = basename(FICHIER_LIVRABLE(c_comp)), retraits = basename(FICHIER_RETRAITS_REDRESSEMENT(campagne)), revue_verdicts = basename(FICHIER_REVUE_VERDICTS_Z()), rapport = basename(FICHIER_RAPPORT_REDRESSEMENT(campagne)))
+  redr <- list(regle = "règle mdp / diag2 du référentiel Z sans DR (journal §29, construire_mdp_diag2 ; Z imposé : §32) appliquée au couple (DP, DR) reconstitué depuis le livrable : sous l'ancienne règle, mdp = 'DP' et diag2 = Z équivaut à « DP en Z sans DR », (mdp = Z, diag2 = X) à « DP en Z avec le DR X »",
                date = as.character(Sys.Date()), doctrine_z = sig, referentiels = doctrine$trace, kit = list(millesime_kit = ik$millesime_kit, version_livraison = ik$version_livraison),
                archive = list(livrable = basename(if(file.exists(FICHIER_LIVRABLE(c_arch))) FICHIER_LIVRABLE(c_arch) else DIR_LIVRABLE_PARTS(c_arch)), meta = basename(FICHIER_LIVRABLE_META(c_arch)), lignes = nrow(src), note = note_archive),
                comptes = comptes, retires_par_motif = en_liste(cp$retires_par_motif), par_code_z = en_liste(cp$par_code_z),
                quarantaine_du_redressement = list(codes_z_sans_verdict = en_liste(cp$sans_verdict), couples_non_reconstituables = cp$non_reconstituables,
                                                   note = "codes Z rencontrés SANS verdict au référentiel, et mdp vides sur un diag2 en Z : lignes retirées, comptées, JAMAIS devinées — un nouvel arbitrage du médecin DIM arrive par une nouvelle version de z_sans_dr.csv, le redressement se rejoue alors depuis l'archive"),
-               identifiants = "id_profil, id_scenario, variante et hash_das tels qu'enregistrés : INCHANGÉS partout dans le fichier (hash au tiré, §28). Pour les lignes redressées en Z autonome (diag2 vide), le code Z se lit dans mdp, pas dans l'identifiant ; leur nouvelle identité est au complément de registre et dans la table de traçage (id_profil_reinscrit, hash_das_reinscrit, id_scenario_reinscrit)",
-               registre = list(fichier = basename(f_reg), etiquette = etiquette, scenarios_reinscrits = nrow(cr$lignes), nouveaux = cr$n_nouvelles, deja_au_complement = cr$n_existantes, deja_au_registre_autre_campagne = cr$n_deja_ailleurs, doublons_internes = cr$n_doublons_internes,
+               arbitrages_2026_12_28 = list(retraits_conservateurs_lignes = cp$retraits_conservateurs, doublons_du_redressement_lignes = cp$doublons_du_redressement, z_autonomes_hors_kit_lignes = cp$z_hors_kit,
+                                            surveillance_d_un_transplante_lignes = cp$surveillance_transplante, conformes_retypees_lignes = cp$retypees,
+                                            note = "Q158 : identifiant retiré EN ENTIER dès qu'une de ses tenues l'est (retrait conservateur) ; Q161 : de deux scénarios de même nouvelle identité et même jeu de DAS, seul celui de plus petit numéro de variante reste ; Q159 : Z autonome dont le mdp n'est pas admis au kit en position de DP -> retiré ; Q156 : surveillance d'un transplanté (Z08 / Z09 × Z94, le Z94 prend le mdp) comptée parmi les redressées, sans statut propre ; Q157 : conformes dont seule la classe DPEC / TPEC change sous Q145 = « retypé, contenu inchangé », CRH valides"),
+               identifiants = "id_profil, id_scenario, variante et hash_das tels qu'enregistrés : INCHANGÉS partout dans le fichier (hash au tiré, §28). Pour les lignes redressées en Z autonome (diag2 vide), le code Z se lit dans mdp, pas dans l'identifiant ; leur nouvelle identité est au complément de registre et dans la table de traçage, qui porte la correspondance complète époque <-> ré-inscrite (id_profil ET id_scenario)",
+               registre = list(fichier = basename(f_reg), etiquette = etiquette, nature = "complément de ré-inscription, PAS une campagne ; régénéré en bloc à chaque exécution du redressement", scenarios_reinscrits = nrow(cr$lignes), complement_precedent = cr$n_precedentes, reconduits = cr$n_reconduites,
+                               deja_au_registre_autre_campagne = cr$n_deja_ailleurs, doublons_internes = cr$n_doublons_internes, lignes_redressees_sans_correspondance = n_sans_corr,
                                jeux_de_das_livres_differents_du_tire = cp$das_livres_differents_du_tire, scenarios_du_livrable_absents_du_registre_d_epoque = ids_hors_reg,
-                               note = "inscriptions d'époque (registre_" %+% campagne %+% ".parquet) jamais réécrites, les retirés y restent et ne sont pas ré-inscrits ; ré-inscription = id_profil par les recettes inchangées (id_v1 / id_courts_v1, diag2 vide), hash_das = code Z + DAS LIVRÉS triés (seule matière disponible sans base), variantes numérotées après la variante maximale du profil au registre"),
-               das_obligatoire = r$das_obligatoire[c("n_lignes", "n_ajouts", "n_deja_presents", "n_hors_kit", "n_replies", "n_sans_repli")], ids_courts_a_statuts_mixtes = cp$ids_statuts_mixtes,
-               typologie = list(regle = "Q145 : DPEC / TPEC recalculés sur les lignes redressées et requalifiées (code Z lu dans mdp quand il porte un code)", conformes_dont_la_classe_q145_differerait = as.list(r$n_conformes_dpec_q145),
-                                note = "les lignes CONFORMES sont inchangées, typologie comprise : celles dont la classe différerait sous Q145 sont comptées ici, à titre informatif"),
+                               note = "inscriptions d'époque (registre_" %+% campagne %+% ".parquet) jamais réécrites, les retirés y restent et ne sont pas ré-inscrits ; ré-inscription = id_profil par les recettes inchangées (id_v1 / id_courts_v1, diag2 vide), hash_das = code Z + DAS LIVRÉS triés (Q154 confirmée : c'est la liste qu'un tirage futur, tout au kit, pourrait reproduire), variantes numérotées après la variante maximale du profil au registre"),
+               das_obligatoire = r$das_obligatoire[c("n_lignes", "n_ajouts", "n_deja_presents", "n_hors_kit", "n_replies", "n_sans_repli")],
+               typologie = "Q145 : DPEC / TPEC recalculés sur les lignes redressées et requalifiées (code Z lu dans mdp quand il porte un code) ; Q157 : les conformes dont la classe change pour cette seule raison sont retypées (statut retype), aucune autre colonne touchée",
                controles = list(das_hors_kit = das_hk, na_habillage = na_hab, long = meta_controle_kit(ck$long), court = meta_controle_kit(ck$court)),
-               fichiers = list(tracage = basename(FICHIER_TRACAGE_REDRESSEMENT(campagne)), comp = basename(FICHIER_LIVRABLE(c_comp)), retraits = basename(FICHIER_RETRAITS_REDRESSEMENT(campagne)), rapport = basename(FICHIER_RAPPORT_REDRESSEMENT(campagne))))
+               fichiers = fichiers_redr)
   m <- m_src; m$origine <- "redressement"; m$origine_avant_redressement <- m_src$origine; m$date <- as.character(Sys.Date()); m$verification_registre <- NULL
   m$livrable <- basename(if(liv$forme == "monofichier") FICHIER_LIVRABLE(campagne) else DIR_LIVRABLE_PARTS(campagne)); m$forme <- liv$forme
   m$total <- liv$total; m$n_long <- liv$n_long; m$n_court <- liv$n_court; m$volumes <- list(long = list(lignes = liv$n_long, scenarios = scen(ap_l)), court = list(lignes = liv$n_court, scenarios = scen(ap_c)))
@@ -2367,35 +2438,39 @@ etape_redresser_campagne <- function(campagne = "C1"){
   yaml::write_yaml(list(extrait = basename(FICHIER_LIVRABLE(c_comp)), campagne = campagne, date = as.character(Sys.Date()), origine = "extrait du redressement", lignes = nrow(comp),
                         par_statut = list(redresse_z_autonome = as.integer(sum(tr$statut == "redresse_z_autonome")), requalifie = as.integer(sum(tr$statut == "requalifie"))),
                         colonnes = as.list(names(comp)), doctrine_z = sig, livrable_de_reference = m$livrable, tracage = basename(FICHIER_TRACAGE_REDRESSEMENT(campagne)),
-                        note = "EXTRAIT du redressement, PAS une campagne — aucune inscription propre au registre. Uniquement les scénarios de " %+% campagne %+% " dont le contenu a changé (redressés en Z autonome + requalifiés), dans leur version corrigée, au format exact du livrable : prêts pour la refabrication des CRH. Le fichier qui fait foi reste " %+% m$livrable %+% "."),
+                        note = "EXTRAIT du redressement, PAS une campagne — aucune inscription propre au registre. Uniquement les scénarios de " %+% campagne %+% " dont le contenu a changé (redressés en Z autonome + requalifiés), dans leur version corrigée, au format exact du livrable : prêts pour la refabrication des CRH. Les lignes seulement retypées (classe DPEC / TPEC) n'y sont pas : leur CRH reste valide. Le fichier qui fait foi reste " %+% m$livrable %+% "."),
                    FICHIER_LIVRABLE_META(c_comp))
+  rv <- etape_revue_verdicts_z(campagne, source = src, doctrine = doctrine, campagne_source = c_arch)
   # Rapport
   tab <- function(d) if(nrow(d) == 0) "    (aucune ligne)" else fmt_df(as.data.frame(d))
+  som <- sum(unlist(comptes$total[STATUTS_REDRESSEMENT]))
   lignes <- c("RAPPORT DE REDRESSEMENT — etape_redresser_campagne — campagne " %+% campagne %+% " — " %+% as.character(Sys.Date()) %+% " — PROFIL = " %+% PROFIL,
               "", "== A. Source, doctrine ==", "archive (source du redressement, jamais ré-écrasée) : " %+% FICHIER_LIVRABLE(c_arch) %+% " — " %+% nrow(src) %+% " lignes", "doctrine Z : " %+% sig,
               sprintf("kit : millésime %s, livraison %s", ik$millesime_kit, ik$version_livraison),
               "", "== B. Volumes par verdict et par branche (lignes du livrable) ==",
-              vapply(c("long", "court", "total"), function(b) sprintf("%-6s lignes = %d ; conformes (inchangées) = %d ; redressées Z autonome = %d ; requalifiées = %d ; RETIRÉES = %d", b, comptes[[b]]$lignes, comptes[[b]]$conforme, comptes[[b]]$redresse_z_autonome, comptes[[b]]$requalifie, comptes[[b]]$retire), character(1)),
-              sprintf("union sans recouvrement : conformes + redressées + requalifiées + retirées = %d = lignes de l'archive (%d) : %s", sum(unlist(comptes$total[STATUTS_REDRESSEMENT])), nrow(src), if(sum(unlist(comptes$total[STATUTS_REDRESSEMENT])) == nrow(src)) "VERT" else "ROUGE  <- ANOMALIE"),
+              vapply(c("long", "court", "total"), function(b) sprintf("%-6s lignes = %d ; conformes (inchangées) = %d ; retypées (classe seule, contenu inchangé) = %d ; redressées Z autonome = %d ; requalifiées = %d ; RETIRÉES = %d", b, comptes[[b]]$lignes, comptes[[b]]$conforme, comptes[[b]]$retype, comptes[[b]]$redresse_z_autonome, comptes[[b]]$requalifie, comptes[[b]]$retire), character(1)),
+              sprintf("union sans recouvrement : conformes + retypées + redressées + requalifiées + retirées = %d = lignes de l'archive (%d) : %s", som, nrow(src), if(som == nrow(src)) "VERT" else "ROUGE  <- ANOMALIE"),
               sprintf("livrable réparé : %d lignes (longs = %d, courts = %d) ; extrait à refabriquer (%s) : %d lignes ; identifiants retirés (%s) : %d", liv$total, liv$n_long, liv$n_court, basename(FICHIER_LIVRABLE(c_comp)), nrow(comp), basename(FICHIER_RETRAITS_REDRESSEMENT(campagne)), nrow(retraits)),
+              sprintf("dont, parmi les redressées Z autonome : surveillance d'un transplanté (Z08 / Z09 × Z94 : le Z94 prend le mdp, requalif = le Z d'origine) = %d ligne(s)", cp$surveillance_transplante),
               "", "== C. Retirées, par motif et par branche ==", tab(cp$retires_par_motif),
+              sprintf("dont : retraits conservateurs (identifiant retiré en entier parce qu'une autre de ses tenues l'est) = %d ligne(s) ; doublons nés du redressement = %d ligne(s) ; Z autonomes non admis au kit en DP = %d ligne(s)", cp$retraits_conservateurs, cp$doublons_du_redressement, cp$z_hors_kit),
               "", "== D. Par code Z, verdict et branche ==", tab(cp$par_code_z),
               "", "== E. Quarantaine du redressement (comptée, JAMAIS devinée ; nouveaux arbitrages DIM via z_sans_dr.csv, nouvelle version, redressement rejouable depuis l'archive) ==",
               "codes Z rencontrés SANS verdict au référentiel :", tab(cp$sans_verdict), "mdp vides sur un diag2 en Z (couple DP / DR non reconstituable) : " %+% cp$non_reconstituables,
-              "", "== F. Complément de registre (" %+% basename(f_reg) %+% ", étiquette " %+% etiquette %+% ") ==",
-              sprintf("scénarios ré-inscrits sous leur nouvelle identité = %d (nouveaux à ce passage = %d ; déjà au complément = %d) ; déjà au registre sous une autre campagne, non ré-inscrits = %d ; doublons internes = %d", nrow(cr$lignes), cr$n_nouvelles, cr$n_existantes, cr$n_deja_ailleurs, cr$n_doublons_internes),
+              sprintf("liste de travail des arbitrages (%s) : %d codes Z, dont %d présents dans l'archive", basename(FICHIER_REVUE_VERDICTS_Z()), nrow(rv), sum(rv$n_total > 0)),
+              "", "== F. Complément de ré-inscription au registre (" %+% basename(f_reg) %+% ", étiquette " %+% etiquette %+% " — PAS une campagne ; régénéré en bloc) ==",
+              sprintf("scénarios ré-inscrits sous leur nouvelle identité = %d (complément précédent = %d ligne(s), dont reconduites = %d) ; déjà au registre sous une autre campagne, non ré-inscrits = %d ; doublons internes restants = %d%s", nrow(cr$lignes), cr$n_precedentes, cr$n_reconduites, cr$n_deja_ailleurs, cr$n_doublons_internes, if(cr$n_doublons_internes > 0) "  <- ANOMALIE" else ""),
+              sprintf("correspondance identité d'époque <-> ré-inscrite (id_profil et id_scenario, table de traçage) : lignes redressées sans correspondance = %d%s", n_sans_corr, if(n_sans_corr > 0) "  <- ANOMALIE" else ""),
               sprintf("jeux de DAS livrés différents du jeu tiré (token « NA » retiré ou DAS replié au kit à l'adoption) parmi les ré-inscrits = %d ; scénarios du livrable réparé absents du registre d'époque = %d%s", cp$das_livres_differents_du_tire, ids_hors_reg, if(ids_hors_reg > 0) "  <- ÉCART" else ""),
               "", "== G. Contrôles du livrable réparé ==",
               ligne_controle_kit("sejours_longs", ck$long, informatif = TRUE), ligne_controle_kit("sejours_courts", ck$court, informatif = TRUE),
               "zéro DAS hors kit : " %+% (if(das_hk == 0) "VERT" else "ROUGE (" %+% das_hk %+% ")  <- ANOMALIE"),
               sprintf("NA d'habillage (lignes) : longs avant = %d, après = %d ; courts avant = %d, après = %d (le redressement n'en ajoute aucun)", na_hab$long$avant, na_hab$long$apres, na_hab$court$avant, na_hab$court$apres),
-              texte_das_obligatoire_kit(r$das_obligatoire, "requalifiés"),
-              sprintf("DAS obligatoires des requalifiés : lignes = %d ; ajoutés = %d ; déjà présents = %d", r$das_obligatoire$n_lignes, r$das_obligatoire$n_ajouts, r$das_obligatoire$n_deja_presents),
-              sprintf("typologie (Q145) recalculée sur les lignes redressées et requalifiées ; conformes (inchangées) dont la classe différerait sous Q145 : longs = %d ; courts = %d (informatif)", r$n_conformes_dpec_q145[["long"]], r$n_conformes_dpec_q145[["court"]]),
-              sprintf("identifiants de courts historiques dont les tenues n'ont pas toutes le même sort = %d (voir la table de traçage, colonne tenue)", cp$ids_statuts_mixtes),
+              ligne_das_obligatoire_regle_z("redressement", r$das_obligatoire),
+              "typologie (Q145) recalculée sur les lignes redressées et requalifiées ; conformes dont seule la classe change : retypées (tableau B), CRH valides",
               "", "TOTAL anomalies (DAS hors kit après redressement) = " %+% das_hk)
   writeLines(lignes, FICHIER_RAPPORT_REDRESSEMENT(campagne)); cat(lignes, sep = "\n")
-  banniere_fin("etape_redresser_campagne", t0, c(liv$fichiers, FICHIER_LIVRABLE_META(campagne), FICHIER_LIVRABLE(c_comp), FICHIER_LIVRABLE_META(c_comp), FICHIER_RETRAITS_REDRESSEMENT(campagne), FICHIER_TRACAGE_REDRESSEMENT(campagne), FICHIER_RAPPORT_REDRESSEMENT(campagne), if(file.exists(f_reg)) f_reg))
+  banniere_fin("etape_redresser_campagne", t0, c(liv$fichiers, FICHIER_LIVRABLE_META(campagne), FICHIER_LIVRABLE(c_comp), FICHIER_LIVRABLE_META(c_comp), FICHIER_RETRAITS_REDRESSEMENT(campagne), FICHIER_TRACAGE_REDRESSEMENT(campagne), FICHIER_REVUE_VERDICTS_Z(), FICHIER_RAPPORT_REDRESSEMENT(campagne), if(file.exists(f_reg)) f_reg))
 }
 
 ## ---- 4. Tableau de bord ----
@@ -2477,7 +2552,9 @@ etat_pipeline <- function(){
   # 8. registre et livrable (profil)
   reg <- tryCatch(lire_registre(DIR_REGISTRE()), error = function(e) NULL)
   ajouter("registre_tirages", if(!is.null(reg) && reg$nb_campagnes > 0) "FAIT" else "À FAIRE",
-          if(is.null(reg) || reg$nb_campagnes == 0) "aucune campagne inscrite (" %+% rel(DIR_REGISTRE()) %+% ")" else sprintf("%d campagne(s) : %s ; %d scénarios cumulés (%d longs, %d courts) ; %d profils", reg$nb_campagnes, paste(sub("^registre_(.*)\\.parquet$", "\\1", basename(reg$fichiers)), collapse = ", "), reg$nb_scenarios, sum(reg$lignes$branche == "long"), sum(reg$lignes$branche == "court"), nrow(reg$par_profil)), "[profil]")
+          if(is.null(reg) || reg$nb_campagnes == 0) "aucune campagne inscrite (" %+% rel(DIR_REGISTRE()) %+% ")" else { noms <- sub("^registre_(.*)\\.parquet$", "\\1", basename(reg$fichiers)); cpl <- grepl(SUFFIXE_REGISTRE_REDRESSEMENT %+% "$", noms)   # Q153 (§32) : un complément de ré-inscription n'est PAS une campagne
+            sprintf("%d campagne(s) : %s ; %d scénarios cumulés (%d longs, %d courts) ; %d profils%s", sum(!cpl), paste(noms[!cpl], collapse = ", "), reg$nb_scenarios, sum(reg$lignes$branche == "long"), sum(reg$lignes$branche == "court"), nrow(reg$par_profil),
+                    if(any(cpl)) " ; dont complément de ré-inscription, pas une campagne : " %+% paste(sprintf("%s (%d scénarios)", noms[cpl], vapply(noms[cpl], function(nm) sum(reg$lignes$campagne == nm), integer(1))), collapse = ", ") else "") }, "[profil]")
   livrables <- if(dir.exists(DIR_EXPORT_FINAL)) sub("^scenarios_(.*)_meta\\.yaml$", "\\1", list.files(DIR_EXPORT_FINAL, pattern = "^scenarios_.*_meta\\.yaml$")) else character(0)
   livrables <- livrables[!grepl("(" %+% SUFFIXE_ARCHIVE_REDRESSEMENT %+% "|" %+% SUFFIXE_COMP_REDRESSEMENT %+% ")$", livrables)]   # §31 : archive et extrait d'un redressement ne sont pas des campagnes
   ml <- lire_yaml(FICHIER_LIVRABLE_META())
