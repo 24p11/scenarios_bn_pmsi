@@ -2042,7 +2042,7 @@ habiller_admin <- function(d, v_admin, niveaux = NIVEAUX_REPLI_ADMIN, cols_appor
   }
   res$.rid <- NULL; res$.mdp_pose <- NULL; res$mdp_pose <- NULL   # le mdp posé est désormais dans mdp (tenue filtrée sur lui)
   if(isTRUE(das_obligatoires)){ ro <- appliquer_das_obligatoire(res, ik); res <- ro$df; if(ro$n_hors_kit > 0) cat(texte_das_obligatoire_kit(ro, etiquette), "\n", sep = "")   # Q142 actée : validé contre le kit AVANT ajout (ik), compté
-    if(is.environment(bilan)) bilan$das_obligatoire <- ro[COMPTES_DAS_OBLIGATOIRE] }   # Q152 (§32) : les comptes remontent jusqu'au rapport de finalisation (bilan_regle_z_habillage)
+    if(is.environment(bilan)) bilan$das_obligatoire <- c(ro[COMPTES_DAS_OBLIGATOIRE], list(par_code = par_code_das_obligatoire(ro$replis))) }   # Q152 (§32) : les comptes remontent jusqu'au rapport de finalisation (bilan_regle_z_habillage)
   res
 }
 # id_scenario sans le suffixe de tenue admin (-aN) : le jeu de DAS, tel qu'inscrit au registre
@@ -2740,8 +2740,18 @@ appliquer_das_obligatoire <- function(df, ik = NULL, col_das = "diagnostic_assoc
 #                     avant que la tenue soit connue : c'est elle qui a servi aux plafonds de classe et qui est inscrite au registre). Q149 : PAS
 #                     d'alignement — la classe du livrable fait foi, les divergences sont COMPTÉES (par couple de classes), à revoir sur volumes réels.
 COMPTES_DAS_OBLIGATOIRE <- c("n_lignes", "n_ajouts", "n_deja_presents", "n_hors_kit", "n_replies", "n_sans_repli")
+# Q172 actée (2026-12-29, journal §34) — détail PAR CODE des DAS obligatoires dont le code voulu n'est pas celui du livrable (replié vers l'ancêtre codable,
+# ou non ajouté faute d'ancêtre) : liste nommée « code voulu -> devenu » = nombre de lignes (forme stable en yaml) ; pas de colonne nouvelle au livrable.
+DAS_OBLIGATOIRE_NON_AJOUTE <- "(rien : non ajouté)"
+par_code_das_obligatoire <- function(replis){ if(is.null(replis) || nrow(replis) == 0) return(list())
+  k <- paste(replis$code, ifelse(is.na(replis$repli), DAS_OBLIGATOIRE_NON_AJOUTE, replis$repli), sep = " -> "); t <- tapply(as.integer(replis$n), k, sum); t <- t[order(-t, names(t))]
+  as.list(stats::setNames(as.integer(t), names(t))) }
+cumuler_par_code <- function(a, b){ a <- if(is.null(a)) list() else a; for(k in names(b)) a[[k]] <- as.integer((if(is.null(a[[k]])) 0L else a[[k]]) + b[[k]]); a }
+lignes_codes_das_obligatoire_regle_z <- function(etiquette, r) if(length(r$par_code) == 0) character(0) else
+  sprintf("%-16s    code voulu %s : %d ligne(s)", etiquette, sub(" -> ", " -> devenu ", names(r$par_code), fixed = TRUE), as.integer(unlist(r$par_code)))
 bilan_regle_z_habillage <- function(dpec_selection = NULL, dpec_livrable = NULL, ro = NULL){
   z <- stats::setNames(as.list(rep(0L, length(COMPTES_DAS_OBLIGATOIRE))), COMPTES_DAS_OBLIGATOIRE); if(!is.null(ro)) for(k in COMPTES_DAS_OBLIGATOIRE) z[[k]] <- as.integer(ro[[k]])
+  z$par_code <- if(is.null(ro$par_code)) list() else ro$par_code
   if(is.null(dpec_livrable)) return(list(das_obligatoire = z, typologie = list(lignes = NA_integer_, divergences = NA_integer_, par_classe = list())))
   dif <- !meme_code(dpec_selection, dpec_livrable); k <- paste(ifelse(is.na(dpec_selection), "(vide)", dpec_selection), ifelse(is.na(dpec_livrable), "(vide)", dpec_livrable), sep = " -> ")[dif]; t <- table(k)
   list(das_obligatoire = z, typologie = list(lignes = length(dif), divergences = as.integer(sum(dif)), par_classe = as.list(stats::setNames(as.integer(t), names(t)))))
@@ -2749,6 +2759,7 @@ bilan_regle_z_habillage <- function(dpec_selection = NULL, dpec_livrable = NULL,
 cumuler_bilans_regle_z <- function(a, b){
   if(is.null(a)) return(b); if(is.null(b)) return(a)
   for(k in COMPTES_DAS_OBLIGATOIRE) a$das_obligatoire[[k]] <- as.integer(a$das_obligatoire[[k]] + b$das_obligatoire[[k]])
+  a$das_obligatoire$par_code <- cumuler_par_code(a$das_obligatoire$par_code, b$das_obligatoire$par_code)
   a$typologie$lignes <- a$typologie$lignes + b$typologie$lignes; a$typologie$divergences <- a$typologie$divergences + b$typologie$divergences
   for(k in names(b$typologie$par_classe)) a$typologie$par_classe[[k]] <- as.integer((if(is.null(a$typologie$par_classe[[k]])) 0L else a$typologie$par_classe[[k]]) + b$typologie$par_classe[[k]])
   a

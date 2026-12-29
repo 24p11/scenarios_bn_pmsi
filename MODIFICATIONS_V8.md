@@ -4065,3 +4065,68 @@ Restent ouvertes : Q164 (arbitrage DIM sur Z04880), Q170 (réponse de l'équipe 
 Restent à faire, sur arbitrage déjà donné : le micro-lot Q165 (fixtures « Z imposé », avant le premier tirage réel sous la
 v2) ; le suffixe de campagne de la liste de travail (Q167, le jour d'une seconde campagne redressée) ; l'option B de Q163
 et l'option « écarter » de Q169, conditionnées aux volumes du poste sécurisé.
+
+## 34. Arbitrages du compte rendu §33 (2026-12-29) : Q171, Q172
+
+Réponses utilisateur du 2026-12-29. Base de départ : `5baf665` (poussé sur accord du même jour) ; base verte = les passes
+du §33.6, faites sur cet état exact.
+
+### 34.1 Arbitrage par arbitrage
+
+- **Q171 ACTÉE, option A** — règle uniforme : l'affection découverte au cours d'un bilan préopératoire reste HORS de
+  l'empreinte du jeu de DAS, comme tout ajout postérieur au tirage (doctrine §28 / Q74 : la diversité du corpus vient des
+  jeux de DAS tirés, pas des attributs d'accompagnement). Rien à coder. Le rapport du redressement réel chiffre les
+  doublons portant Z04802 (tableau par code Z × statut, motif « doublon né du redressement » à la table de traçage) ;
+  réouverture seulement si ce chiffre surprend.
+- **Q172 ACTÉE, option B** — campagnes nouvelles : le détail par code au rapport de finalisation, sans colonne nouvelle au
+  livrable. Codé (34.2).
+- **Rappels de séquence, inchangés** : micro-lot Q165 (séjours « Z imposé » dans la base de test, justification d'empreinte
+  écrite avant la valeur) à livrer avant le premier tirage réel sous la v2 — section suivante ; Q164 (Z04880) en attente de
+  l'utilisateur ; Q170 (extrait « retypés ») en attente de l'équipe génération.
+
+### 34.2 Q172 — « code voulu X -> devenu Y : n lignes » au rapport de finalisation
+
+`appliquer_das_obligatoire` rendait déjà la table des replis (code voulu, code imposé, effectif) ; elle s'arrêtait à la
+console de l'habillage. Elle remonte désormais par le même chemin que les totaux du §32 (Q152) :
+
+- `par_code_das_obligatoire(replis)` : liste nommée « code voulu -> devenu » = lignes, triée par volume (« -> (rien : non
+  ajouté) » quand le code n'a pas d'ancêtre codable) ; déposée par `habiller_admin` dans l'environnement `bilan`, portée
+  par `bilan_regle_z_habillage`, cumulée entre lots par `cumuler_bilans_regle_z` ;
+- rapport de finalisation, section « 5d » : sous la ligne des totaux de chaque branche / population, une ligne par code
+  (`lignes_codes_das_obligatoire_regle_z`) ; aucune ligne quand tout est imposé tel quel ;
+- méta du livrable (`regle_z_habillage$<branche>$das_obligatoire$par_code`) et fichiers intermédiaires
+  (`habille/_regle_z_<pop>.yaml`, méta du tirage des courts) : même détail. Un bilan écrit avant ce lot (sans `par_code`)
+  se lit sans erreur.
+
+Pas de colonne nouvelle au livrable : le code voulu d'un DAS obligatoire replié n'est écrit QUE dans ce rapport et ce
+méta (agrégé par code, pas par scénario).
+
+### 34.3 Empreinte canonique des longs : dit AVANT les passes — elle ne doit PAS changer
+
+Le lot ajoute un compte au bilan de l'habillage (lu après coup) et des lignes au rapport ; aucune ligne tirée ou habillée
+ne change, et la base de test n'a aucun DAS obligatoire hors kit. `52ba5b921d0d9c90` doit rester identique.
+
+### 34.4 Tests et vérifications
+
+Helpers (+1) : Q172 — détail par code, tri, cumul, absence de ligne quand rien n'est replié, lecture d'un bilan ancien,
+aucune colonne ajoutée ; l'assertion du §32 sur le contenu de `bilan` est complétée (`par_code`).
+
+**Passes finales, sur copie figée (2026-12-29)** — bibliothèques R de test réinstallées au préalable (purgées pendant la nuit) :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 458 assertions vertes | 461 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 245 assertions vertes | 245 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 102 scénarios (255 longs, 1 847 courts), 160 profils, `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts | idem |
+
+Helpers +1 par rapport au §33.6 ; le reste inchangé. Empreinte canonique des longs : `52ba5b921d0d9c90` (39 × 38),
+INCHANGÉE dans les deux modes, comme dit en 34.3. `tests/ancien_20260914/` intact. Seule différence entre la copie testée
+et le commit : `RUN.md` (une phrase sur Q172) et ce tableau.
+
+**Non vérifié** : dans la démo comme dans la suite, aucun DAS obligatoire n'est hors kit — les lignes par code ne
+s'affichent donc pas de bout en bout ; elles sont prouvées par le test unitaire seulement.
+
+### 34.5 Questions (aucune action non autorisée)
+
+Aucune question nouvelle. Restent ouvertes : Q164, Q170, Q120 à Q128, Q134, Q137.

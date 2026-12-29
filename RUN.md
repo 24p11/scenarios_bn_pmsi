@@ -320,7 +320,9 @@ Toujours commencer par son chunk `session` (empreinte de version, dernier commit
   **Typologie dans les modes secondaires de sélection** (modes historiques, hors campagne) : la classe de typologie n'y est
   pas relue après l'habillage, par identité avec les anciens scripts (Q151 actée) ; en mode campagne elle l'est, et les
   divergences entre la classe de la sélection (celle des plafonds et du registre) et la classe du livrable (qui fait foi)
-  sont comptées au rapport de finalisation, section « 5d », avec les DAS obligatoires ajoutés, repliés ou non ajoutés.
+  sont comptées au rapport de finalisation, section « 5d », avec les DAS obligatoires ajoutés, repliés ou non ajoutés —
+  et, pour chaque code replié ou non ajouté, une ligne « code voulu X -> devenu Y : n ligne(s) » (Q172 : le code voulu
+  n'est écrit nulle part ailleurs, le livrable ne gagne pas de colonne).
 
   **Coût de bascule (à payer une fois, à la première session après ce chantier, puis à chaque nouvelle version d'un
   des quatre CSV).** Les quatre magasins sont refusés par leur garde (clé `doctrine_z` absente ou différente) :
