@@ -99,7 +99,12 @@ generer_donnees_fictives <- function(db_file, n_sejours = 4000L, annees = c(17L,
     "a_arbitrer",             "Z450", "I495", FALSE,   # verdict ambigu non mappé    -> écarté
     "hors_referentiel",       "Z370", NA,     FALSE,   # Z absent du référentiel     -> écarté
     "dr_hors_champ",          "Z511", "W19",  FALSE,   # DR ni maladie ni symptôme ni Z -> écarté
-    "dp_hors_z_dr_perdu",     "J449", "I10",  NA)      # DP hors Z à DR rempli       -> conforme, DR perdu (mesure Q-a) : 1 séjour
+    "dp_hors_z_dr_perdu",     "J449", "I10",  NA,      # DP hors Z à DR rempli       -> conforme, DR perdu (mesure Q-a) : 1 séjour
+    # Micro-lot Q165 (journal §35) — action « Z imposé » (guide, règle D3 ; v2 du référentiel), ajoutés À LA SUITE : les identifiants des cas précédents ne bougent pas
+    "z_impose_maladie",       "Z04801", "G473",  TRUE,    # Z_IMPOSE, DR maladie       -> conforme (mdp = Z04801, diag2 = G473), JAMAIS requalifié
+    "z_impose_symptome",      "Z04801", "R0683", TRUE,    # Z_IMPOSE, DR symptôme      -> conforme (mdp = Z04801, diag2 = R0683 : le symptôme en diag2)
+    "z_impose_das",           "Z04802", "N390",  TRUE,    # Z_IMPOSE_DAS, DR maladie   -> Z autonome (mdp = Z04802, diag2 vide), N390 en DAS obligatoire
+    "z_impose_das_dr_z",      "Z04802", "Z950",  FALSE)   # Z_IMPOSE_DAS, DR en Z      -> écarté (motif propre, Q163 option A)
   DAS_FIXTURES_Z <- c("E785", "J449", "N189", "F172")
   fz <- purrr::pmap(FIXTURES_Z, function(cas, dp, dr, garde){
     durees <- if(is.na(garde)) 5 else if(garde) c(rep(5, 4), rep(1, 4)) else c(5, 5)
@@ -173,7 +178,8 @@ generer_kit_fixture <- function(chemin_csv, variante = c("reduit", "neutre", "co
     paste0("E10", 2:9), paste0("E11", 2:9, "0"), paste0("E11", 2:9, "8"),                                                               # diabète : codes rétro-codés des néo-codes
     "I119","I120","I129","I131","I132","I139","I150","I151","I152","I158","I159",                                                       # HTA « autres »
     "H360","G632","I792","M142","I5000","M1990",
-    "Z431","Z940","Z038","Z350","Z421","Z090","N185","K359","O244","Z853",                                                              # fixtures de la règle mdp / diag2 (§29) : mdp en Z, diag2 et DAS obligatoire des cas gardés
+    "Z431","Z940","Z038","Z350","Z421","Z090","N185","K359","O244","Z853",
+    "Z04801","Z04802","G473","R0683","N390",                                                                                             # fixtures « Z imposé » (§35) : mdp en Z, diag2 et DAS obligatoire des cas gardés                                                              # fixtures de la règle mdp / diag2 (§29) : mdp en Z, diag2 et DAS obligatoire des cas gardés
     as.character(codes_plus))))                                                                                       # astérisques du diabète (stubs), fils codables
   k <- data.frame(code_atih = codes, code = ifelse(nchar(codes) > 3, paste0(substr(codes, 1, 3), ".", substring(codes, 4)), codes), libelle = paste("Libellé fictif", codes),
                   codable_mco = TRUE, statut_mco = "codable", interdit_dp = FALSE, interdit_dr = FALSE, interdit_das = FALSE, stringsAsFactors = FALSE)

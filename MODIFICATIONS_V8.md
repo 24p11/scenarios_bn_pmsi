@@ -4130,3 +4130,148 @@ s'affichent donc pas de bout en bout ; elles sont prouvées par le test unitaire
 ### 34.5 Questions (aucune action non autorisée)
 
 Aucune question nouvelle. Restent ouvertes : Q164, Q170, Q120 à Q128, Q134, Q137.
+
+## 35. Micro-lot Q165 : séjours « Z imposé » dans la base de test
+
+Arbitrage Q165 (acté le 2026-12-28, rappelé le 2026-12-29) : ajouter des séjours « Z imposé » à la base fictive, la
+justification de l'empreinte étant écrite AVANT la nouvelle valeur (doctrine Q86, `CLAUDE.md` §3), à livrer avant le
+premier tirage réel sous la version 2 du référentiel. Base de départ : `66ecf27` ; base verte = les passes du §34.4.
+
+### 35.1 Ce qui change : quatre cas ajoutés à `FIXTURES_Z`
+
+`demo/generateur_donnees_fictives.R`, à la SUITE des seize cas existants (leurs numéros de séjour ne bougent pas), même
+strate (GHM `23M201`, femme, 45 ans, dernier millésime), mêmes DAS fixes, sans consommer d'aléa :
+
+| Cas | DP | DR | Séjours | Attendu de la règle |
+|---|---|---|---|---|
+| `z_impose_maladie` | Z04801 | G473 (apnée du sommeil) | 8 (4 longs, 4 courts) | conforme : `mdp` = Z04801, `diag2` = G473 — JAMAIS requalifié |
+| `z_impose_symptome` | Z04801 | R0683 (ronflements) | 8 | conforme : `mdp` = Z04801, `diag2` = R0683 — le symptôme en `diag2`, exception propre à l'action |
+| `z_impose_das` | Z04802 | N390 (infection urinaire) | 8 | Z autonome : `mdp` = Z04802, `diag2` vide, `das_obligatoire` = N390, ajouté aux DAS |
+| `z_impose_das_dr_z` | Z04802 | Z950 | 2 | écarté, motif « Z imposé affection en DAS : DR en Z » (Q163, option A) |
+
+Non ajoutés (dit ici) : Z04801 sans DR (un Z autonome comme les trois déjà présents) et Z04801 × Z80 (un double Z admis
+comme Z421 × Z853) — ils n'exercent aucune branche de code que la base n'exerce déjà, et chaque cas gardé de plus déplace
+davantage la campagne de test. Kit fixture : + Z04801, Z04802, G473, R0683, N390.
+
+Avec le quatrième cas, CHAQUE motif d'écart a de nouveau sa fixture : l'exclusion nommée du test d'extraction (§32.8)
+est retirée.
+
+### 35.2 Justification, écrite AVANT toute exécution avec ces séjours (aucune valeur nouvelle n'a été lue)
+
+**Ce qui doit changer, et pourquoi — valeurs DÉDUITES, pas constatées.**
+
+1. *Extraction, millésime 2026* : 26 séjours de plus (3 351 → 3 377) ; écartés 16 → 18 (le motif nouveau : 2, code
+   Z04802) ; Z autonomes 16 → 24 ; conformes +16, tous à DP en Z ; requalifiés 24, inchangé.
+2. *Catalogue* : 2 profils de plus (`diag2` G473 et R0683) — 1 052 → 1 054 ; le bilan préopératoire rejoint le profil
+   sans `diag2` DÉJÀ présent dans la strate (mêmes pivots, mêmes DAS : son poids augmente, il n'y a toujours qu'UN profil
+   sans `diag2`). *Tirable courts* : 2 pivots de plus, 170 → 172. *Référence des Z autonomes* : un quatrième code
+   (Z04802), 4 séjours par branche — 6 → 8 lignes.
+3. *Sélection*. En mode nominal de campagne (`quota_dp_fixe`) : 3 groupes de quota de plus en population adulte (2 DP + 1
+   code Z posé). Session « diagnostic » de la suite (mode `quota_dp`, où tous les Z autonomes forment UN seul groupe
+   « sans DP ») : 13 → 15 groupes (les deux DP ; le bilan préopératoire rejoint le groupe sans DP) ; quota par groupe =
+   `ceiling(120 / 15)` = 8, donc un volume de 15 × 8 = **120** (contre 13 × 10 = 130) ; le budget des courts par ratio
+   suit (120). *Correction consignée* : la première rédaction de ce point annonçait 16 groupes et 128 ; le premier essai
+   l'a contredite (assertion rouge) — j'avais appliqué à cette session la règle du mode nominal. Le raisonnement est
+   corrigé ici, la valeur 120 est déduite de la règle du mode `quota_dp` (`selection_quota_dp`), pas recopiée de l'essai.
+4. *Livrables de la suite et de la démo* : des scénarios des trois cas gardés apparaissent ; les volumes de la démo
+   changent (non déductibles à la main : ils seront relevés et rapportés comme des constats).
+5. *Rejeu de C2 sur registre vierge* (instruction §30) : 10 scénarios de la strate des fixtures au lieu de 7 (un par
+   groupe de quota).
+
+**Empreinte canonique de la branche longs (C2, `52ba5b921d0d9c90`, 39 lignes × 38 colonnes) : elle DOIT changer.** Par le
+mécanisme 1 du §29.12, et lui seul : des groupes de quota en plus répartissent `NB_CRH_CIBLE` sur davantage de groupes
+(moins de variantes par DP), la sélection change de taille, le découpage en chunks se décale, donc le tirage des DAS de
+tous les profils change (les graines de tirage dépendent du rang du chunk). Le nombre de colonnes reste 38 (aucune colonne
+ajoutée par ce lot) ; le nombre de lignes peut changer. Les scénarios des fixtures eux-mêmes ne devraient pas figurer dans
+la branche longs de C2 (leur unique jeu de DAS est épuisé par C1, comme démontré au §30.1) : le changement vient du
+déplacement des autres profils.
+
+**Ce qui NE doit PAS changer.** Les recettes `id_v1` / `id_courts_v1` et leurs valeurs de test ; `tests/ancien_20260914/` ;
+tout profil, pivot, identifiant et poids HORS de la strate `23M201` ; AUCUNE ligne de code du pipeline (`helpers.R`,
+`etapes.R`, `utils.R`, `config.R`, référentiels) — ce lot ne touche que le générateur de la base fictive et les tests.
+
+**Preuves que rien d'autre ne fait bouger l'empreinte.**
+
+- *Contre-épreuve, déjà faite* : le code du pipeline étant strictement celui du §34, la suite entière sur la base SANS les
+  quatre cas est exactement la passe du §34.4 — empreinte `52ba5b921d0d9c90`, dans les deux modes. Le seul écart entre
+  cette passe et celle de ce lot est donc les 26 séjours ajoutés (`git diff` du commit : générateur et tests seulement).
+- *Dans la suite, sans recopier de valeur* : la garde « hors de la strate des fixtures » conserve TELLES QUELLES les quatre
+  empreintes figées avant le chantier doctrine kit (catalogue, `id_profil`, tirable courts, identifiants courts) sur les
+  1 047 profils et 165 pivots hors strate ; le bras témoin (base privée de tous les `FIXTURES_Z`) reste identique bit à bit
+  aux anciens scripts et garde son volume de 120.
+
+La nouvelle valeur n'entre dans la suite qu'après ces preuves, et reste PROPOSÉE : soumise à décision explicite (Q173).
+
+### 35.3 Écarts et points de méthode
+
+- **Le pipeline n'est pas modifié** : `git diff` de ce lot = le générateur de la base fictive (4 cas, 5 codes au kit
+  fixture), `tests/test_chaines_sqlite.R`, le journal et la documentation. Aucune ligne de `helpers.R`, `etapes.R`,
+  `utils.R`, `config.R` ni des référentiels.
+- **Ordre réel des preuves** : la contre-épreuve (passe du §34.4) et le bras témoin (vert au premier essai) précédaient
+  la lecture de la nouvelle valeur. La garde « hors de la strate des fixtures » est placée APRÈS l'assertion d'empreinte
+  dans le fichier de test : elle n'a pu être constatée verte qu'une fois la valeur proposée inscrite (essai suivant). Elle
+  l'est — les quatre empreintes d'avant le chantier doctrine kit sont inchangées sur les 1 047 profils et 165 pivots hors
+  strate, sous kit neutre et sous kit réduit.
+- **Une déduction erronée, corrigée** (35.2, point 3) : 128 annoncé, 120 réel — la session « diagnostic » est en mode
+  `quota_dp`, où les Z autonomes forment un seul groupe.
+- **Assertions adaptées parce qu'un cas nouveau existe** (aucune n'est affaiblie) : un scénario peut désormais être À LA
+  FOIS Z autonome et porteur d'un DAS obligatoire (bilan préopératoire) ; les assertions d'empreinte du jeu de DAS
+  distinguent les trois cas (Z seul : le Z + les DAS ; DAS obligatoire seul : les DAS tirés ; les deux : le Z + les DAS
+  tirés — Q171 actée). L'assertion « tout DAS obligatoire vaut Z350 » devient « Z350 pour l'obstétrique requalifiée,
+  N390 pour le bilan préopératoire, et rien d'autre ».
+- **Fixture du redressement de bout en bout** : l'inverse de l'ancienne règle est complété pour le bilan préopératoire
+  avec affection (ancienne règle : `mdp` = Z04802, `diag2` = l'affection). L'aller-retour reste exact : le redressement
+  redonne le contenu natif, et le complément de registre porte l'identité native.
+- **`CLAUDE.md` §3 n'est PAS modifié** : il cite toujours `52ba5b921d0d9c90` comme valeur validée (Q144). La nouvelle
+  valeur est PROPOSÉE ; la mise à jour de `CLAUDE.md` attend la décision (Q173), comme au §29 → §30.
+- **Démo** : `demo/creer_base_demo.R` utilise le même générateur ; ses volumes changent (constatés en 35.5, non déduits).
+
+### 35.4 Tests
+
+SQLite, nombre d'assertions inchangé (245), contenu étendu : les trois cas gardés à l'extraction (tuples `mdp` / `diag2` /
+`requalif` / `das_obligatoire`) ; comptes exacts du méta d'extraction (18 écartés dont 2 sous le motif nouveau, code
+Z04802 ; 24 Z autonomes ; 24 requalifiés) — l'exclusion du motif sans fixture est retirée ; volume de la session
+« diagnostic » 120 à quota 8 ; référence des Z autonomes à quatre codes ; de bout en bout sur C1 : bilan préopératoire
+(`diag2` vide, N390 dans les DAS, empreinte au tiré), Z imposé standard jamais requalifié, symptôme en `diag2` ; catalogue
+1 054 profils, 172 pivots, hors strate inchangé ; C2 sur registre vierge : 10 scénarios de la strate ; projet « kit
+réduit » : quatre codes Z posés. Helpers : inchangée.
+
+### 35.5 Vérifications
+
+Passes finales, sur copie figée de l'état commité (2026-12-29 ; comparaison de dossiers vide, journal mis à part) :
+
+| Passe | Sans arrow | Avec arrow |
+|---|---|---|
+| `tests/test_helpers.R` | 458 assertions vertes | 461 assertions vertes |
+| `tests/test_chaines_sqlite.R` | 245 assertions vertes | 245 assertions vertes |
+| Démo (`creer_base_demo.R`, `lancer_demo.R`) | verte — 2 110 scénarios (246 longs, 1 864 courts), 164 profils, 13 DP, `TOTAL anomalies = 0` | idem |
+| Notebooks `01` (`--raz`) et `02` en mode démo | verts | idem |
+
+- **Déductions du 35.2 confirmées** : extraction 2026 = 3 377 séjours (3 351 + 26), 24 Z autonomes, 24 requalifiés, 18
+  écartés, 463 conformes à DP en Z (447 + 16) ; catalogue 1 054 profils, tirable 172 pivots ; session « diagnostic » 120 à
+  quota 8 (après correction du raisonnement) ; C2 sur registre vierge : 10 scénarios de la strate des fixtures, 0 sous
+  registre.
+- **Constats (non déduits)** : démo 2 102 → 2 110 scénarios (longs 255 → 246, courts 1 847 → 1 864), 160 → 164 profils,
+  11 → 13 DP ; le rapport de la démo affiche désormais des DAS obligatoires chez les longs adultes (2 lignes) et 4 « DP
+  vides (Z autonomes) ». C2 de la suite : 40 lignes au lieu de 39.
+- **Empreinte canonique des longs** : `8c631f0de499f7dc` (40 lignes × 38 colonnes), identique avec et sans arrow —
+  changée, comme dit en 35.2 ; valeur PROPOSÉE (Q173). Recettes `id_v1` / `id_courts_v1` et leurs valeurs de test :
+  intactes. `tests/ancien_20260914/` : intact (`git diff` vide). Empreintes hors strate d'avant le chantier doctrine kit :
+  inchangées.
+
+**Non vérifié** : Z04801 sans DR, Z04801 × Z80, Z04800 et Z015 ne sont pas dans la base de test (tests unitaires
+seulement) ; aucun séjour de CMD 28 n'y est non plus (la classe « Séance polysomno » reste prouvée par les tests
+unitaires).
+
+### 35.6 Questions (aucune action non autorisée)
+
+- **Q173** — Empreinte canonique de la branche longs : nouvelle valeur PROPOSÉE `8c631f0de499f7dc` (40 lignes × 38
+  colonnes), à la place de `52ba5b921d0d9c90` (39 × 38). *Situation* : l'ajout de séjours « Z imposé » à la base de test
+  (Q165 actée) déplace la campagne de test, donc sa signature figée ; la justification est au 35.2, écrite avant la
+  valeur. *Exemple* : trois groupes de quota de plus en population adulte (apnée du sommeil, ronflements, bilan
+  préopératoire) — la campagne C2 de test garde 40 scénarios longs au lieu de 39, et aucune ligne de code du pipeline n'a
+  changé. *Options* : (A) valider — `CLAUDE.md` §3 est alors mis à jour avec la nouvelle valeur (l'ancienne citée comme
+  précédente), comme pour Q144 ; (B) refuser — les quatre cas sont retirés de la base de test et l'action « Z imposé »
+  redevient couverte par les seuls tests unitaires. *Recommandation* : A.
+
+Restent ouvertes : Q164 (Z04880, arbitrage utilisateur), Q170 (équipe génération), Q120 à Q128, Q134, Q137.

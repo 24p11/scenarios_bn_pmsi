@@ -101,17 +101,17 @@ ok("règle mdp / diag2 — fixtures GARDÉES, une par branche (8 séjours chacun
    { u <- function(cas){ f <- pd[pd$ident %in% IDENT_Z[[cas]], ]; c(nrow(f), unique(paste(f$mdp, f$diag2, f$requalif, f$das_obligatoire, sep = "|"))) }
      identical(u("sans_dr_autonome"), c("8", "Z431|NA|NA|NA")) && identical(u("sans_dr_avec_maladie"), c("8", "Z940|N185|NA|NA")) && identical(u("requalif_z03"), c("8", "DP|K359|Z038|NA")) &&
        identical(u("requalif_z35"), c("8", "DP|O244|Z350|Z350")) && identical(u("requalif_z03_autonome"), c("8", "Z038|NA|NA|NA")) && identical(u("double_z_admis"), c("8", "Z421|Z853|NA|NA")) &&
-       identical(u("double_z_s2"), c("8", "Z940|NA|Z090|NA")) && identical(u("dp_hors_z_dr_perdu"), c("1", "DP|J449|NA|NA")) })
-CAS_ECARTES <- c("dr_requis_absent", "dr_requis_symptome", "requalif_z35_sans_dr", "double_z_ecarte", "quarantaine", "a_arbitrer", "hors_referentiel", "dr_hors_champ")
-ok("Q3 actée — écart À L'EXTRACTION : AUCUN séjour écarté dans prep_data transmise (une fixture par motif d'écart de la règle d'origine ; le motif « Z imposé affection en DAS × DR en Z » du §32, sans fixture, est absent du méta) ; comptes EXACTS au méta d'extraction (00_partiels/_meta.yaml, champ regle_z, par année) par MOTIF × CODE DP ; Z autonomes, requalifiés, conformes en Z et compteur Q-a (DP hors Z à DR rempli) exacts ; années sans fixture : zéro écarté",
-   { m <- yaml::read_yaml(FICHIER_PARTIELS_META())$regle_z; m26 <- m[["2026"]]; pc <- m26$ecartes_par_code
-     # §32 : le motif propre au Z imposé « affection en DAS » (Z04802 × DR en Z, Q163) n'a PAS de fixture dans la base fictive (aucun Z04802 : Q165) -> absent du méta
-     M <- MOTIFS_ECART_Z[setdiff(names(MOTIFS_ECART_Z), "z_impose_das_dr_z")]
-     !any(pd$ident %in% unlist(IDENT_Z[CAS_ECARTES])) && setequal(names(IDENT_Z), fx$FIXTURES_Z$cas) && length(unlist(IDENT_Z[CAS_ECARTES])) == 16 &&
-       m26$sejours == nrow(pd) + 16 && m26$ecartes == 16 && m26$z_autonomes == 16 && m26$requalifies == 24 && m26$dp_hors_z_avec_dr_perdu == 1 && m26$conformes == nrow(pd) - 40 &&
-       m26$conformes_dont_dp_en_z == sum(pd_alea$mdp == "Z511") + 16 && setequal(names(m26$ecartes_par_motif), unname(M)) && !MOTIFS_ECART_Z[["z_impose_das_dr_z"]] %in% names(m26$ecartes_par_motif) && all(unlist(m26$ecartes_par_motif) == 2) &&
+       identical(u("double_z_s2"), c("8", "Z940|NA|Z090|NA")) && identical(u("dp_hors_z_dr_perdu"), c("1", "DP|J449|NA|NA")) &&
+       # §35 (Q165) — Z imposé : le Z garde le mdp (jamais requalifié), le symptôme reste en diag2 ; bilan préopératoire : diag2 vide, l'affection en DAS obligatoire
+       identical(u("z_impose_maladie"), c("8", "Z04801|G473|NA|NA")) && identical(u("z_impose_symptome"), c("8", "Z04801|R0683|NA|NA")) && identical(u("z_impose_das"), c("8", "Z04802|NA|NA|N390")) })
+CAS_ECARTES <- c("dr_requis_absent", "dr_requis_symptome", "requalif_z35_sans_dr", "double_z_ecarte", "quarantaine", "a_arbitrer", "hors_referentiel", "dr_hors_champ", "z_impose_das_dr_z")
+ok("Q3 actée — écart À L'EXTRACTION : AUCUN séjour écarté dans prep_data transmise (une fixture par motif d'écart, dont le motif « Z imposé affection en DAS × DR en Z » depuis le §35) ; comptes EXACTS au méta d'extraction (00_partiels/_meta.yaml, champ regle_z, par année) par MOTIF × CODE DP ; Z autonomes, requalifiés, conformes en Z et compteur Q-a (DP hors Z à DR rempli) exacts ; années sans fixture : zéro écarté",
+   { m <- yaml::read_yaml(FICHIER_PARTIELS_META())$regle_z; m26 <- m[["2026"]]; pc <- m26$ecartes_par_code; M <- MOTIFS_ECART_Z
+     !any(pd$ident %in% unlist(IDENT_Z[CAS_ECARTES])) && setequal(names(IDENT_Z), fx$FIXTURES_Z$cas) && length(unlist(IDENT_Z[CAS_ECARTES])) == 18 &&
+       m26$sejours == nrow(pd) + 18 && m26$ecartes == 18 && m26$z_autonomes == 24 && m26$requalifies == 24 && m26$dp_hors_z_avec_dr_perdu == 1 && m26$conformes == nrow(pd) - 48 &&
+       m26$conformes_dont_dp_en_z == sum(pd_alea$mdp == "Z511") + 32 && setequal(names(m26$ecartes_par_motif), unname(M)) && all(unlist(m26$ecartes_par_motif) == 2) &&
        identical(pc[[M[["dr_absent"]]]], list(Z511 = 2)) && identical(pc[[M[["dr_symptome"]]]], list(Z511 = 2)) && identical(pc[[M[["requalif_sans_maladie"]]]], list(Z350 = 2)) && identical(pc[[M[["double_z"]]]], list(Z511 = 2)) &&
-       identical(pc[[M[["quarantaine"]]]], list(Z712 = 2)) && identical(pc[[M[["a_arbitrer"]]]], list(Z450 = 2)) && identical(pc[[M[["hors_referentiel"]]]], list(Z370 = 2)) && identical(pc[[M[["dr_hors_champ"]]]], list(Z511 = 2)) &&
+       identical(pc[[M[["quarantaine"]]]], list(Z712 = 2)) && identical(pc[[M[["a_arbitrer"]]]], list(Z450 = 2)) && identical(pc[[M[["hors_referentiel"]]]], list(Z370 = 2)) && identical(pc[[M[["dr_hors_champ"]]]], list(Z511 = 2)) && identical(pc[[M[["z_impose_das_dr_z"]]]], list(Z04802 = 2)) &&
        all(vapply(m[setdiff(names(m), "2026")], function(x) x$ecartes == 0 && x$z_autonomes == 0 && x$requalifies == 0, logical(1))) })
 pd17 <- pRatihque::atihble(conn, "prep_data_17") |> dplyr::collect()
 ok("millésime 17 : mêmes colonnes, raac NA, une ligne par ident", identical(names(pd17), names(pd)) && all(is.na(pd17$raac)) && !any(duplicated(pd17$ident)))
@@ -380,10 +380,10 @@ ok("sorties du tirage présentes aux emplacements par étapes : courts DE LA cam
      grepl("/diagnostic/40_campagnes/C1/selection$", DIR_SELECTION()) && grepl("/diagnostic/60_export_final/scenarios_C1.parquet$", f_longs) && grepl("/diagnostic/40_campagnes/C1/habille/courts/scenarios_courts.parquet$", f_courts) &&
      !file.exists(file.path(DIR_COURTS, "scenarios_courts.parquet")) && length(list.files(DIR_COURTS)) == 2)
 ok("chunks courts (40_campagnes/C1/chunks_courts) et longs (40_campagnes/C1/chunks) écrits", length(list.files(DIR_CHUNKS_COURTS(), pattern = "^courts_chunk_")) >= 1 && length(list.files(DIR_CHUNKS_LONGS(), pattern = "^longs_chunk_")) >= 1 && grepl("/40_campagnes/C1/chunks_courts$", DIR_CHUNKS_COURTS()))
-ok("courts de campagne : ordre sélection -> courts dans tirage.R ; budget = RATIO_COURTS × volume longs attendu (ratio 1 : == 130 — §29 : 13 DP × quota 10 depuis les fixtures Z, contre 8 DP × 15 = 120 avant), source « ratio » en bannière ; scénarios gardés <= demandés ; méta du tirage courts",
+ok("courts de campagne : ordre sélection -> courts dans tirage.R ; budget = RATIO_COURTS × volume longs attendu (ratio 1 : == 120 — §35 : 15 groupes × quota 8 = ceiling(120 / 15) depuis les fixtures « Z imposé » — mode quota_dp : les Z autonomes forment UN groupe, le bilan préopératoire le rejoint ; §29 : 13 × 10 = 130 ; avant : 8 DP × 15 = 120), source « ratio » en bannière ; scénarios gardés <= demandés ; méta du tirage courts",
    { mc <- yaml::read_yaml(FICHIER_COURTS_CAMPAGNE_META()); i_sel <- grep("\\[etape_selection_longs\\] début", log_t); i_c <- grep("\\[etape_tirage_courts\\] début", log_t)
-     length(i_sel) == 1 && length(i_c) == 1 && i_sel < i_c && mc$budget == 130 && mc$source_budget == "ratio" && mc$scenarios_demandes == 130 && mc$scenarios_gardes <= 130 && mc$scenarios_gardes > 0 && mc$campagne == "C1" &&
-       any(grepl("budget courts = 130 \\(source : ratio", log_t)) && mc$n_pivots_tires <= mc$n_pivots_tirable && identical(unlist(mc$ANS_COURTS), 26L) })
+     length(i_sel) == 1 && length(i_c) == 1 && i_sel < i_c && mc$budget == 120 && mc$source_budget == "ratio" && mc$scenarios_demandes == 120 && mc$scenarios_gardes <= 120 && yaml::read_yaml(FICHIER_SELECTION_META())$quota_par_dp == 8 && mc$scenarios_gardes > 0 && mc$campagne == "C1" &&
+       any(grepl("budget courts = 120 \\(source : ratio", log_t)) && mc$n_pivots_tires <= mc$n_pivots_tirable && identical(unlist(mc$ANS_COURTS), 26L) })
 ok("nommage : aucun nom daté ni _v8_ dans l'arborescence produite (la date vit dans les métas)", !any(grepl("_v8_|[0-9]{8}", list.files(PATH_RESULTS, recursive = TRUE))) && !is.null(yaml::read_yaml(FICHIER_LIVRABLE_META())$date) && !is.null(yaml::read_yaml(FICHIER_COURTS_META())$date))
 sc_courts <- arrow::read_parquet(f_courts); sc_longs <- lire_longs()
 ok("identité parquet relu / objet mémoire (volumétrie du rapport) ; livrable = courts embarqués + longs", nrow(sc_courts) == ETAPES_ENV$rapport$courts$n && nrow(sc_longs) == ETAPES_ENV$rapport$longs$n && nrow(sc_courts) > 0 && nrow(sc_longs) > 0 &&
@@ -408,8 +408,8 @@ ok("longs : graine conservée (hors doublon de catégorie interne), HTA et diab�
    all(mapply(function(g, d){ g <- setdiff(g, "NA"); all(g %in% d) || (any(duplicated(substr(g, 1, 3))) && g[1] %in% d) }, split_das(sc_longs$graine), split_das(sc_longs$diagnostic_associes))) &&   # §27 : la graine vide (« NA ») n'est plus recopiée dans les DAS
      all(mapply(function(h, d) h == "N" || "I10" %in% d || any(d %in% hta_autres), sc_longs$hta, split_das(sc_longs$diagnostic_associes))) &&
      all(mapply(function(f, d) f == "N" || any(substr(d,1,3) %in% c("E10","E11")), sc_longs$diabete_scenario, split_das(sc_longs$diagnostic_associes))))
-# §29 : avec les fixtures Z la session « diagnostic » compte 13 DP à quota 10 (contre 8 à quota 15) et ne tire plus de profil à graine
-# vide (17 profils sur 1 052 au catalogue) : la précondition « des profils à graine vide sont tirés » est exercée au BRAS TÉMOIN
+# §29 : avec les fixtures Z la session « diagnostic » compte 15 groupes à quota 8 (§35 ; 13 à quota 10 au §29 ; 8 à quota 15 avant) et ne tire plus de profil à graine
+# vide (17 profils sur 1 054 au catalogue) : la précondition « des profils à graine vide sont tirés » est exercée au BRAS TÉMOIN
 # (plus bas, même sélection qu'avant le chantier), où elle reste vraie.
 ok("doctrine kit §5 : plus aucun token « NA » dans diagnostic_associes (les deux branches) ; chaque token épouse le motif des codes (profils à graine vide réellement tirés : bras témoin §29)",
    !any(unlist(split_das(sc_longs$diagnostic_associes)) %in% c("NA", "")) && !any(unlist(split_das(sc_courts$diagnostic_associes)) %in% c("NA", "")) &&
@@ -420,8 +420,10 @@ ok("courts : id_profil (k + 15 hex, recette id_courts_v1), id_scenario = id_prof
      identical(sc_courts$id_scenario, id_scenario_de(sc_courts$id_profil, sc_courts$variante)) && !anyDuplicated(dplyr::distinct(sc_courts, id_scenario, mode_entree, mode_sortie, mdp)) &&
      { # §29 : hash_das = empreinte du jeu de DAS TIRÉ — étendue au code Z posé pour les Z autonomes (diag2 vide : hash du Z + DAS), et calculée AVANT l'ajout d'un DAS obligatoire à l'habillage (Z350 : « hash au tiré »)
        zc <- is.na(sc_courts$diag2); ob <- !is.na(sc_courts$das_obligatoire); sans_obl <- mapply(function(d, o) paste(setdiff(d, o), collapse = " "), split_das(sc_courts$diagnostic_associes), split_das(sc_courts$das_obligatoire))
-       identical(sc_courts$hash_das[!zc & !ob], hash_das_de(sc_courts$diagnostic_associes[!zc & !ob])) && any(zc) && identical(sc_courts$hash_das[zc], hash_das_de(sc_courts$diagnostic_associes[zc], sc_courts$mdp[zc])) && !any(sc_courts$hash_das[zc] == hash_das_de(sc_courts$diagnostic_associes[zc])) &&
-         any(ob) && identical(sc_courts$hash_das[ob], hash_das_de(sans_obl[ob])) && !any(sc_courts$hash_das[ob] == hash_das_de(sc_courts$diagnostic_associes[ob])) } && !any(sc_courts$id_profil %in% sc_longs$id_profil) &&
+       identical(sc_courts$hash_das[!zc & !ob], hash_das_de(sc_courts$diagnostic_associes[!zc & !ob])) && any(zc & !ob) && identical(sc_courts$hash_das[zc & !ob], hash_das_de(sc_courts$diagnostic_associes[zc & !ob], sc_courts$mdp[zc & !ob])) && !any(sc_courts$hash_das[zc] == hash_das_de(sc_courts$diagnostic_associes[zc])) &&
+         any(ob & !zc) && identical(sc_courts$hash_das[ob & !zc], hash_das_de(sans_obl[ob & !zc])) && !any(sc_courts$hash_das[ob] == hash_das_de(sc_courts$diagnostic_associes[ob])) &&
+         # §35 (Q165, Q171 actée) — bilan préopératoire Z04802 : Z autonome ET DAS obligatoire ; hash = le Z + les DAS TIRÉS, l'affection ajoutée après le tirage n'y entre pas
+         identical(sc_courts$hash_das[zc & ob], hash_das_de(sans_obl[zc & ob], sc_courts$mdp[zc & ob])) && all(sc_courts$mdp[zc & ob] == "Z04802") } && !any(sc_courts$id_profil %in% sc_longs$id_profil) &&
      all(c("DPEC", "TPEC", "population", "campagne", "lettre", "repli_admin", "nb_variantes_demandees") %in% names(sc_courts)) && all(sc_courts$campagne == "C1") && all(sc_courts$repli_admin == 0) && !any(is.na(sc_courts$mode_entree)) &&
      !anyDuplicated(dplyr::distinct(sc_courts, id_profil, hash_das)) && all(sc_courts$variante >= 1))
 ok("echantillon_revue.csv : <= 50 lignes, deux branches, libellés et [G] chez les longs",
@@ -717,18 +719,24 @@ ok("v_admin applique la MÊME règle (test dédié, §29) : dans la strate des f
        !any(mdps %in% c("Z712", "Z450", "Z370", "Z350", "Z090")) && all(d2[mdps == "Z511"] %in% "C189") && !anyNA(mdps) && all(nzchar(mdps)) &&
        all(is.na(vl_z$requalif[vl_z$ghm2 != "23M201"])) && all(is.na(vc_z$das_obligatoire[vc_z$ghm2 != "23M201"])) && all(COLS_REGLE_Z %in% names(vl_z)) && all(COLS_REGLE_Z %in% names(vc_z)) })
 ok("Q1 de bout en bout (C1) : ref_z_autonomes = strate × code Z × effectif réel des séjours sans diag2, les deux branches (Z038, Z431, Z940 : 4 séjours chacun par branche) ; à la SÉLECTION le profil sans diag2 est éclaté en un groupe de quota PAR CODE Z (même id_profil — recette id_v1 inchangée —, même quota X que tout DP, plages de variantes disjointes), mdp_pose vide pour tout profil à diag2 ; au LIVRABLE (deux branches) : diag2 vide <=> mdp = le Z posé (jamais « DP »), lettre « 0 » (courts : la branche longs du livrable ne porte pas de lettre), hash_das = hash(code Z + DAS triés) différent du hash des seuls DAS ; la tenue tirée est celle du Z posé",
-   { sz <- sel_c1[is.na(sel_c1$diag2), ]; lz <- liv1[is.na(liv1$diag2), ]; Z3 <- c("Z038", "Z431", "Z940")
-     identical(sort(unique(ref_za$mdp)), Z3) && setequal(ref_za$branche, c("long", "court")) && all(ref_za$n == 4) && nrow(ref_za) == 6 &&
-       nrow(sz) == 3 && setequal(sz$mdp_pose, Z3) && dplyr::n_distinct(sz$id_profil) == 1 && length(unique(sz$n_var)) == 1 && all(sz$n_var == max(sel_c1$n_var[sel_c1$population == sz$population[1]])) && all(is.na(sel_c1$mdp_pose[!is.na(sel_c1$diag2)])) &&
+   { sz <- sel_c1[is.na(sel_c1$diag2), ]; lz <- liv1[is.na(liv1$diag2), ]; Z3 <- c("Z038", "Z04802", "Z431", "Z940")   # §35 : + le bilan préopératoire Z04802
+     identical(sort(unique(ref_za$mdp)), Z3) && setequal(ref_za$branche, c("long", "court")) && all(ref_za$n == 4) && nrow(ref_za) == 8 &&
+       nrow(sz) == 4 && setequal(sz$mdp_pose, Z3) && dplyr::n_distinct(sz$id_profil) == 1 && length(unique(sz$n_var)) == 1 && all(sz$n_var == max(sel_c1$n_var[sel_c1$population == sz$population[1]])) && all(is.na(sel_c1$mdp_pose[!is.na(sel_c1$diag2)])) &&
        !any(duplicated(unlist(Map(function(d, n) d + seq_len(n) - 1L, sz$variante_debut, sz$n_var)))) &&
        setequal(lz$mdp[lz$branche == "long"], Z3) && setequal(lz$mdp[lz$branche == "court"], Z3) && all(lz$lettre[lz$branche == "court"] == LETTRE_SANS_DIAG) && !any(liv1$mdp == MDP_SANS_CODE & is.na(liv1$diag2)) &&
-       all(lz$hash_das == hash_das_de(lz$diagnostic_associes, lz$mdp)) && all(lz$hash_das != hash_das_de(lz$diagnostic_associes)) && !any(duplicated(lz[, c("id_profil", "hash_das")])) && !anyDuplicated(liv1$id_scenario) &&
+       { tires <- mapply(function(d, o) paste(setdiff(d, o), collapse = " "), split_das(lz$diagnostic_associes), split_das(lz$das_obligatoire)); all(lz$hash_das == hash_das_de(tires, lz$mdp)) } &&   # §35 : DAS TIRÉS (l'affection d'un Z04802, ajoutée après, n'entre pas dans le hash)
+        all(lz$hash_das != hash_das_de(lz$diagnostic_associes)) && !any(duplicated(lz[, c("id_profil", "hash_das")])) && !anyDuplicated(liv1$id_scenario) &&
        "id_scenario" %in% names(tir_all) && { t <- tir_all[!is.na(tir_all$mdp_pose), ]; nrow(t) > 0 && all(liv1$mdp[match(t$id_scenario, liv1$id_scenario)] == t$mdp_pose) } })
 ok("Q2 de bout en bout (C1) : requalif et das_obligatoire arrivent AVEC la tenue — O244 (obstétrique requalifiée) : mdp = DP, requalif = Z350, Z350 présent dans diagnostic_associes, nb_das = nombre de DAS livrés, hash_das = hash des DAS TIRÉS (sans le Z350, donc différent du hash des DAS livrés) ; K359 : requalif = Z038 sans DAS obligatoire ; Z940 autonome issu du double Z S2 : requalif = Z090 ; hors fixtures : colonnes vides ; ASSERTION DU LIVRABLE : tout das_obligatoire figure dans diagnostic_associes (contrôle au rapport, compté au TOTAL anomalies = 0) ; méta : notes des deux colonnes (requalif JAMAIS dans un prompt), contrat diag2 nullable",
-   { ob <- !is.na(liv1$das_obligatoire); das_ob <- split_das(liv1$diagnostic_associes[ob]); sans <- vapply(das_ob, function(d) paste(setdiff(d, "Z350"), collapse = " "), character(1))
+   { ob <- liv1$das_obligatoire %in% "Z350"; bp <- liv1$das_obligatoire %in% "N390"; das_bp <- split_das(liv1$diagnostic_associes[bp]); das_ob <- split_das(liv1$diagnostic_associes[ob]); sans <- vapply(das_ob, function(d) paste(setdiff(d, "Z350"), collapse = " "), character(1))
      any(ob & liv1$branche == "long") && any(ob & liv1$branche == "court") && all(liv1$das_obligatoire[ob] == "Z350") && all(liv1$requalif[ob] == "Z350") && all(liv1$diag2[ob] == "O244") && all(liv1$mdp[ob] == MDP_SANS_CODE) &&
        all(vapply(das_ob, function(d) "Z350" %in% d, logical(1))) && all(liv1$nb_das[ob] == lengths(das_ob)) && all(liv1$hash_das[ob] == hash_das_de(sans)) && all(liv1$hash_das[ob] != hash_das_de(liv1$diagnostic_associes[ob])) &&
-       controle_das_obligatoire(liv1)$manquants == 0 && controle_das_obligatoire(liv1)$lignes == sum(ob) && all(liv1$diag2[liv1$diag2 %in% "O244"] == "O244") && all(ob[liv1$diag2 %in% "O244" & liv1$repli_admin == 0]) &&
+       controle_das_obligatoire(liv1)$manquants == 0 && controle_das_obligatoire(liv1)$lignes == sum(ob) + sum(bp) && sum(ob) + sum(bp) == sum(!is.na(liv1$das_obligatoire)) &&
+       # §35 (Q165) — bilan préopératoire Z04802 : diag2 vide, mdp = le Z, jamais de requalif, N390 présent dans les DAS livrés, hash au tiré (le Z + les DAS sans N390, Q171)
+       any(bp & liv1$branche == "long") && any(bp & liv1$branche == "court") && all(liv1$mdp[bp] == "Z04802") && all(is.na(liv1$diag2[bp])) && all(is.na(liv1$requalif[bp])) && all(vapply(das_bp, function(d) "N390" %in% d, logical(1))) && all(liv1$nb_das[bp] == lengths(das_bp)) &&
+       all(liv1$hash_das[bp] == hash_das_de(vapply(das_bp, function(d) paste(setdiff(d, "N390"), collapse = " "), character(1)), liv1$mdp[bp])) && all(bp[liv1$mdp %in% "Z04802" & liv1$repli_admin == 0]) &&
+       # Z imposé standard : jamais requalifié, le symptôme en diag2
+       any(liv1$diag2 %in% "G473") && any(liv1$diag2 %in% "R0683") && all(liv1$mdp[liv1$diag2 %in% c("G473", "R0683") & liv1$repli_admin == 0] == "Z04801") && all(is.na(liv1$requalif[liv1$diag2 %in% c("G473", "R0683")])) && all(liv1$diag2[liv1$diag2 %in% "O244"] == "O244") && all(ob[liv1$diag2 %in% "O244" & liv1$repli_admin == 0]) &&
        any(liv1$diag2 %in% "K359") && all(liv1$requalif[liv1$diag2 %in% "K359" & liv1$repli_admin == 0] == "Z038") && all(is.na(liv1$das_obligatoire[liv1$diag2 %in% "K359"])) &&
        all(liv1$requalif[is.na(liv1$diag2) & liv1$mdp == "Z940"] == "Z090") && all(is.na(liv1$requalif[is.na(liv1$diag2) & liv1$mdp != "Z940"])) && all(is.na(liv1$requalif[liv1$ghm2 != "23M201"])) && all(is.na(liv1$das_obligatoire[liv1$ghm2 != "23M201"])) &&
        sum(grepl("das_obligatoire manquants = 0", rap_f)) >= 2 && !any(grepl("das_obligatoire manquants = [1-9]", rap_f)) && any(grepl("TOTAL anomalies = 0", rap_f)) &&
@@ -844,8 +852,12 @@ dig_longs_c2 <- digest_branche(finaux2); cat("   empreinte canonique de la branc
 #   gardés en C2 sous registre (54 -> 39 lignes). CONTRE-ÉPREUVE (journal §29.16) : la suite entière rejouée sur la base privée des séjours FIXTURES_Z
 #   rend, pour cette branche privée des deux colonnes nouvelles, EXACTEMENT l'ancienne valeur a54029641743361a (54 lignes) — rien d'autre ne l'a fait bouger.
 #   Valeur d'avant le chantier : a54029641743361a (54 lignes, 36 colonnes). Nouvelle valeur PROPOSÉE, soumise à décision explicite (Q144).
-ok("identité de la branche LONGS : empreinte canonique de la branche longs de C2 == valeur figée (52ba5b921d0d9c90, 39 lignes × 38 colonnes, identique avec et sans arrow ; avant le chantier « Z sans DR » : a54029641743361a, 54 × 36 — changement justifié au journal §29.12, contre-épreuve §29.16)",
-   identical(dig_longs_c2, "52ba5b921d0d9c90") && nrow(finaux2) == 39 && ncol(finaux2) == 38 && all(COLS_REGLE_Z %in% names(finaux2)))
+# §35 (micro-lot Q165, séjours « Z imposé » dans la base fictive) : la valeur change LÉGITIMEMENT — changement DIT et JUSTIFIÉ au journal (§35.2) AVANT la
+#   nouvelle valeur : 3 cas gardés de plus dans la strate des fixtures (2 DP + 1 code Z posé = 3 groupes de quota en population adulte), donc le mécanisme (2)
+#   ci-dessus, et lui seul ; aucune colonne en plus (38) ; AUCUNE ligne de code du pipeline modifiée. CONTRE-ÉPREUVE : même code, base sans ces cas = la passe
+#   du §34.4, qui rend 52ba5b921d0d9c90 (39 lignes). Valeur d'avant ce lot : 52ba5b921d0d9c90 (39 × 38, Q144). Nouvelle valeur PROPOSÉE, soumise à décision (Q173).
+ok("identité de la branche LONGS : empreinte canonique de la branche longs de C2 == valeur figée (8c631f0de499f7dc, 40 lignes × 38 colonnes, identique avec et sans arrow — PROPOSÉE, Q173 ; avant le micro-lot Q165 « Z imposé dans la base de test » : 52ba5b921d0d9c90, 39 × 38 — changement justifié au journal §35.2 ; avant le chantier « Z sans DR » : a54029641743361a, 54 × 36 — §29.12, contre-épreuve §29.16)",
+   identical(dig_longs_c2, "8c631f0de499f7dc") && nrow(finaux2) == 40 && ncol(finaux2) == 38 && all(COLS_REGLE_Z %in% names(finaux2)))
 # Garde de la doctrine kit (§27) : le kit ne touche NI les graines NI le catalogue NI les pivots courts — empreintes du catalogue, des
 # id_profil, du tirable courts et des identifiants courts == valeurs figées sur le commit b56a7cc, AVANT le chantier (même fonction d'empreinte).
 EMPREINTES_AVANT_KIT <- c(catalogue = "a396c5fb7de23ada", id_profil = "18d3332291bb9cac", pivots = "51e8e8ba359cd8e0", id_courts = "18386489d3546c0a")
@@ -856,10 +868,10 @@ cat_n <- lire_catalogue(DIR_CATALOGUE()); piv_n <- arrow::read_parquet(FICHIER_P
 # le profil sans diag2). Les valeurs figées ne sont PAS recopiées : elles sont affirmées, inchangées, sur le catalogue et le tirable HORS de cette
 # strate — les 1 047 profils et 165 pivots d'avant le chantier, mêmes lignes, mêmes identifiants (recettes id_v1 / id_courts_v1 intactes).
 FZ <- "23M201"; cat_h <- cat_n[cat_n$ghm2 != FZ, , drop = FALSE]; piv_h <- piv_n[piv_n$ghm2 != FZ, , drop = FALSE]
-ok("doctrine kit, garde (kit neutre) : HORS de la strate des fixtures Z (§29), catalogue (1047 profils), id_profil, tirable courts (165 pivots) et identifiants courts == empreintes figées AVANT le chantier doctrine kit — valeurs INCHANGÉES ; les fixtures Z n'ajoutent que 5 profils (dont 1 sans diag2, part « 0 ») et 5 pivots (dont 1 sans diag2), aux identifiants distincts de tous les autres",
+ok("doctrine kit, garde (kit neutre) : HORS de la strate des fixtures Z (§29), catalogue (1047 profils), id_profil, tirable courts (165 pivots) et identifiants courts == empreintes figées AVANT le chantier doctrine kit — valeurs INCHANGÉES ; les fixtures Z n'ajoutent que 7 profils (dont 1 sans diag2, part « 0 » ; §35 : + G473 et R0683, le bilan préopératoire rejoint le profil sans diag2) et 7 pivots (dont 1 sans diag2), aux identifiants distincts de tous les autres",
    identical(empreintes_ids(cat_h, piv_h), EMPREINTES_AVANT_KIT) && nrow(cat_h) == 1047 && nrow(piv_h) == 165 && sum(cat_h$diagnostic_associes == "NA") == 17 &&
-     nrow(cat_n) == 1052 && nrow(piv_n) == 170 && sum(is.na(cat_n$diag2)) == 1 && sum(is.na(piv_n$diag2)) == 1 && all(cat_n$lettre[is.na(cat_n$diag2)] == LETTRE_SANS_DIAG) &&
-     !anyDuplicated(cat_n$id_profil) && !anyDuplicated(id_profil_courts_de(piv_n)) && setequal(cat_n$diag2[cat_n$ghm2 == FZ], c("K359", "N185", "O244", "Z853", NA)))
+     nrow(cat_n) == 1054 && nrow(piv_n) == 172 && sum(is.na(cat_n$diag2)) == 1 && sum(is.na(piv_n$diag2)) == 1 && all(cat_n$lettre[is.na(cat_n$diag2)] == LETTRE_SANS_DIAG) &&
+     !anyDuplicated(cat_n$id_profil) && !anyDuplicated(id_profil_courts_de(piv_n)) && setequal(cat_n$diag2[cat_n$ghm2 == FZ], c("K359", "N185", "O244", "Z853", "G473", "R0683", NA)))
 ok("C2 : registre_C2 (deux branches) écrit automatiquement en fin de finalisation ; 3 campagnes (C1, C1b, C2) ; scénarios C2 == corpus C2 (longs ET courts) ; agrégats par branche",
    reg2$nb_campagnes == 3 && setequal(reg2$lignes$id_scenario[reg2$lignes$campagne == "C2"], unique(liv2$id_scenario)) && setequal(reg2$lignes$id_scenario[reg2$lignes$campagne == "C2" & reg2$lignes$branche == "long"], unique(finaux2$id_scenario)) &&
      reg2$par_campagne$nb_courts[reg2$par_campagne$campagne == "C2"] == dplyr::n_distinct(sc_c2$id_scenario) && reg2$par_campagne$nb_courts[reg2$par_campagne$campagne == "C1b"] == 0 && nrow(reg2$par_branche) == 2 &&
@@ -946,9 +958,9 @@ ok("soupape : chemin du magasin surchargé pour ce profil -> divergence autoris�
 # puis restaurés à l'identique). Attendu : les scénarios Z des fixtures APPARAISSENT — un par groupe de quota de la strate — et chacun de leurs
 # jeux de DAS (id_profil, hash_das) est DÉJÀ au registre de C1 : la cause « jeux de DAS épuisés par C1 » est prouvée (les profils des fixtures
 # n'admettent qu'un jeu de DAS ; sous registre ils sont tous recyclés, leurs variantes nouvelles retombent sur les hash exclus et sont éliminées).
-ok("INSTRUCTION §30 — C2 rejouée sur REGISTRE VIERGE : les scénarios Z des fixtures apparaissent dans la branche longs (un par groupe de quota : 4 DP + 3 codes Z posés, mêmes (mdp, diag2, requalif) qu'en C1) ; chacun de leurs (id_profil, hash_das) est déjà au registre de C1 (jeux de DAS épuisés par C1 : cause prouvée) ; sous registre : profils des fixtures tous recyclés, hash exclus renseignés, zéro scénario gardé ; registre, sélection et livrable C2 restaurés à l'identique",
+ok("INSTRUCTION §30 — C2 rejouée sur REGISTRE VIERGE : les scénarios Z des fixtures apparaissent dans la branche longs (un par groupe de quota : 6 DP + 4 codes Z posés — §35 —, mêmes (mdp, diag2, requalif) qu'en C1) ; chacun de leurs (id_profil, hash_das) est déjà au registre de C1 (jeux de DAS épuisés par C1 : cause prouvée) ; sous registre : profils des fixtures tous recyclés, hash exclus renseignés, zéro scénario gardé ; registre, sélection et livrable C2 restaurés à l'identique",
    { tupl <- function(d) sort(paste(d$mdp, d$diag2, d$requalif, sep = "|"), method = "radix"); nu <- function(x) sub("/+$", "", x)
-     sous_reg <- all(sel_c2$origine_profil[sel_c2$ghm2 == FZ] == "recycle") && all(nzchar(sel_c2$hash_exclus[sel_c2$ghm2 == FZ])) && sum(sel_c2$ghm2 == FZ) == 7 && sum(finaux2$ghm2 == FZ) == 0
+     sous_reg <- all(sel_c2$origine_profil[sel_c2$ghm2 == FZ] == "recycle") && all(nzchar(sel_c2$hash_exclus[sel_c2$ghm2 == FZ])) && sum(sel_c2$ghm2 == FZ) == 10 && sum(finaux2$ghm2 == FZ) == 0
      d_reg <- nu(DIR_REGISTRE()); d_c2 <- nu(DIR_CAMPAGNE()); f_c2 <- list.files(DIR_EXPORT_FINAL, pattern = "C2", full.names = TRUE)
      cote <- file.path(tempdir(), "c2_registre_vierge_cote"); unlink(cote, recursive = TRUE); dir.create(cote)
      stopifnot(file.rename(d_reg, file.path(cote, "registre")), file.rename(d_c2, file.path(cote, "C2")), all(file.rename(f_c2, file.path(cote, basename(f_c2)))))
@@ -956,8 +968,8 @@ ok("INSTRUCTION §30 — C2 rejouée sur REGISTRE VIERGE : les scénarios Z des 
      selv <- purrr::list_rbind(purrr::compact(lapply(names(POPULATIONS), function(pp) lire_catalogue(DIR_SELECTION(pp))))); f2v <- lire_corpus_final("C2", branche = "long"); regv <- lire_registre(DIR_REGISTRE())
      zv <- f2v[f2v$ghm2 == FZ, ]; z1 <- liv1[liv1$branche == "long" & liv1$ghm2 == FZ, ]; r1l <- reg1$lignes[reg1$lignes$campagne == "C1" & reg1$lignes$branche == "long", ]
      cat("   C2 sur registre vierge :", nrow(f2v), "longs, dont", nrow(zv), "des fixtures Z (", paste(tupl(zv), collapse = " ; "), ") ; sous registre :", nrow(finaux2), "longs, dont", sum(finaux2$ghm2 == FZ), "\n")
-     vierge <- regv$nb_campagnes == 1 && all(selv$origine_profil == "vierge") && nrow(zv) == 7 && identical(tupl(zv), tupl(z1)) &&
-       identical(tupl(zv), sort(c("DP|K359|Z038", "DP|O244|Z350", "Z940|N185|NA", "Z421|Z853|NA", "Z038|NA|NA", "Z431|NA|NA", "Z940|NA|Z090"), method = "radix")) &&
+     vierge <- regv$nb_campagnes == 1 && all(selv$origine_profil == "vierge") && nrow(zv) == 10 && identical(tupl(zv), tupl(z1)) &&
+       identical(tupl(zv), sort(c("DP|K359|Z038", "DP|O244|Z350", "Z940|N185|NA", "Z421|Z853|NA", "Z038|NA|NA", "Z431|NA|NA", "Z940|NA|Z090", "Z04801|G473|NA", "Z04801|R0683|NA", "Z04802|NA|NA"), method = "radix")) &&
        all(paste(zv$id_profil, zv$hash_das) %in% paste(r1l$id_profil, r1l$hash_das)) && setequal(paste(zv$id_profil, zv$hash_das), paste(z1$id_profil, z1$hash_das))
      unlink(d_reg, recursive = TRUE); unlink(d_c2, recursive = TRUE); unlink(list.files(DIR_EXPORT_FINAL, pattern = "C2", full.names = TRUE), recursive = TRUE)
      stopifnot(file.rename(file.path(cote, "registre"), d_reg), file.rename(file.path(cote, "C2"), d_c2), all(file.rename(file.path(cote, basename(f_c2)), f_c2)))
@@ -979,6 +991,7 @@ assign("DIR_EXPORT_FINAL", file.path(d_redr, "exports") %+% "/", envir = globale
 anc <- as.data.frame(liv1); n1 <- nrow(anc); crt <- anc$branche == "court"
 za <- is.na(liv1$diag2) & is.na(liv1$requalif); s2 <- is.na(liv1$diag2) & !is.na(liv1$requalif); rq <- !is.na(liv1$diag2) & !is.na(liv1$requalif)
 anc$diag2[za] <- liv1$mdp[za]; anc$mdp[za] <- "DP"; anc$diag2[s2] <- liv1$mdp[s2]; anc$mdp[s2] <- liv1$requalif[s2]; anc$mdp[rq] <- liv1$requalif[rq]
+zd <- za & !is.na(liv1$das_obligatoire); anc$mdp[zd] <- liv1$mdp[zd]; anc$diag2[zd] <- liv1$das_obligatoire[zd]   # §35 : bilan préopératoire Z04802 + affection — sous l'ancienne règle, mdp = le Z, diag2 = l'affection (le DR)
 ob <- which(!is.na(liv1$das_obligatoire)); anc$diagnostic_associes[ob] <- vapply(seq_along(ob), function(j) paste(setdiff(split_das(liv1$diagnostic_associes[ob[j]])[[1]], split_das(liv1$das_obligatoire[ob[j]])[[1]]), collapse = " "), character(1))
 anc$nb_das[ob] <- lengths(split_das(anc$diagnostic_associes[ob])); anc$lettre[crt] <- lettre_de(anc$diag2[crt]); anc$requalif <- NULL; anc$das_obligatoire <- NULL
 ECARTS_REDR <- list(c("DP", "Z511"), c("Z511", "R53"), c("Z511", "Z512"), c("DP", "Z712"), c("DP", "Z450"), c("DP", "Z370"), c("Z511", "W19"), c("DP", "Z350"), c(NA, "Z431"), c("DP", "Z123"))   # + Z123 (§32) : dépistage, en quarantaine depuis la v2 du référentiel
@@ -1329,16 +1342,16 @@ ok("E669 -> E660x : cibles dérivées du kit — E6601 / E6602 (supprimés) ne s
      length(e) > 0 && all(e %in% paste0("E660", c(0, 3:9))) && !"E6602" %in% e && "E6602" %in% lire_r("ref_distribution_e660")$code && "E6600" %in% lire_r("ref_das_aigu")$diag2 && "E6600" %in% lire_r("ref_v_admin_longs")$diag2 })
 cat_k <- lire_catalogue(DIR_CATALOGUE()); piv_k <- arrow::read_parquet(FICHIER_PIVOTS_COURTS())
 ok("garde : sous kit RÉDUIT aussi, HORS de la strate des fixtures Z (§29), catalogue, id_profil, tirable courts et identifiants courts == empreintes figées AVANT le chantier doctrine kit, valeurs inchangées (graines et catalogue jamais filtrés : les codes hors kit et les DP interdits y demeurent)",
-   identical(empreintes_ids(cat_k[cat_k$ghm2 != FZ, , drop = FALSE], piv_k[piv_k$ghm2 != FZ, , drop = FALSE]), EMPREINTES_AVANT_KIT) && nrow(cat_k) == 1052 && nrow(piv_k) == 170 && all(DP_INTERDITS %in% cat_k$diag2) && all(DP_INTERDITS %in% piv_k$diag2) && any(grepl("(^| )E6602( |$)", cat_k$diagnostic_associes)) && any(grepl("(^| )I500( |$)", cat_k$diagnostic_associes)) && identical(cat_k$id_profil, id_profil_de(cat_k)))
+   identical(empreintes_ids(cat_k[cat_k$ghm2 != FZ, , drop = FALSE], piv_k[piv_k$ghm2 != FZ, , drop = FALSE]), EMPREINTES_AVANT_KIT) && nrow(cat_k) == 1054 && nrow(piv_k) == 172 && all(DP_INTERDITS %in% cat_k$diag2) && all(DP_INTERDITS %in% piv_k$diag2) && any(grepl("(^| )E6602( |$)", cat_k$diagnostic_associes)) && any(grepl("(^| )I500( |$)", cat_k$diagnostic_associes)) && identical(cat_k$id_profil, id_profil_de(cat_k)))
 Sys.setenv(SCENARIOS_PMSI_PROFIL = "production"); surcharger(SURCHARGE_PROD_ISOLE, "PATH_RESULTS <- '" %+% file.path(proj_kit, "results") %+% "/'", "CAMPAGNE <- 'K1'", "REGISTRE_ACTIF <- TRUE")
 log_kt <- sortie(lancer("tirage.R"))
 msel <- yaml::read_yaml(FICHIER_SELECTION_META()); sel_k <- purrr::list_rbind(purrr::compact(lapply(names(POPULATIONS), function(pp) lire_catalogue(DIR_SELECTION(pp)))))
 ok("sélection des longs : les profils dont le DP est non codable (I500, père interdit) ou interdit en DP (K802) sont exclus AVANT les quotas, comptés et imprimés (« N profils exclus, M scénarios potentiels : doctrine kit, DP interdit »), codes au méta de sélection ; catalogue intact",
    { n_ex <- sum(cat_k$diag2 %in% DP_INTERDITS); dk <- msel$doctrine_kit
      setequal(unlist(dk$dp_exclus), DP_INTERDITS) && dk$profils_exclus_dp_interdit == n_ex && n_ex > 0 && dk$scenarios_potentiels > 0 && dk$version_livraison == "fixture-reduit" && !any(sel_k$diag2 %in% DP_INTERDITS) && nrow(sel_k) > 0 &&
-       any(grepl(sprintf("^%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit", n_ex, dk$scenarios_potentiels), log_kt)) && # §29 : « DP » des quotas = diag2, ou le code Z posé pour le profil sans diag2 (un groupe par Z : Z038, Z431, Z940, tous au kit réduit)
+       any(grepl(sprintf("^%d profils exclus, %d scénarios potentiels : doctrine kit, DP interdit", n_ex, dk$scenarios_potentiels), log_kt)) && # §29 : « DP » des quotas = diag2, ou le code Z posé pour le profil sans diag2 (un groupe par Z : Z038, Z04802, Z431, Z940, tous au kit réduit)
        sum(vapply(msel$par_population, function(m) as.integer(m$nb_dp), integer(1))) == nrow(dplyr::distinct(dplyr::mutate(cat_k[!is.na(cat_k$diag2) & !cat_k$diag2 %in% DP_INTERDITS & graine_admise_kit(cat_k$diagnostic_associes, ikr), ], population = population_de(cage, POPULATIONS)), population, diag2)) + length(msel$z_autonomes$codes_z_poses) &&
-       identical(sort(unlist(msel$z_autonomes$codes_z_poses)), c("Z038", "Z431", "Z940")) &&
+       identical(sort(unlist(msel$z_autonomes$codes_z_poses)), c("Z038", "Z04802", "Z431", "Z940")) &&   # §35 : + le bilan préopératoire
        grepl("PAS un nombre de scénarios perdus", dk$legende_scenarios_potentiels) })
 ok("Q98 — sélection des longs : un profil dont la GRAINE porte un code hors kit (sous le kit réduit allégé : I500, père interdit ; E6602, supprimé) n'est PAS sélectionné (exclusion à la lecture, avant les quotas, parmi les profils à DP admis) ; compté et imprimé (« N profils exclus : doctrine kit, graine hors kit »), codes et comptes par population au méta de sélection ; la graine vide (« NA ») reste admise ; catalogue intact (empreintes ci-dessus)",
    { dk <- msel$doctrine_kit; gk <- !cat_k$diag2 %in% DP_INTERDITS & !graine_admise_kit(cat_k$diagnostic_associes, ikr); n_gr <- sum(gk); cg <- codes_graine_hors_kit(cat_k$diagnostic_associes[gk], ikr)
