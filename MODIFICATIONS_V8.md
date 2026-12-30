@@ -4275,3 +4275,19 @@ unitaires).
   redevient couverte par les seuls tests unitaires. *Recommandation* : A.
 
 Restent ouvertes : Q164 (Z04880, arbitrage utilisateur), Q170 (équipe génération), Q120 à Q128, Q134, Q137.
+
+## 36. Arbitrage du compte rendu §35 (2026-12-30) : Q173 validée
+
+- **Q173 VALIDÉE** (réponse utilisateur du 2026-12-30) — nouvelle empreinte canonique de la branche longs
+  `8c631f0de499f7dc` (40 lignes × 38 colonnes) acceptée : « la justification écrite avant la valeur et la cohérence des
+  effectifs (trois groupes de quota de plus, 40 longs) sont conformes à la doctrine ».
+- **Fait** : `CLAUDE.md` §3 mis à jour — la nouvelle valeur, sa référence (Q173, §35 et §36), et les deux valeurs
+  précédentes citées comme telles (`52ba5b921d0d9c90`, Q144 ; `a54029641743361a`).
+- **Non modifié** : `tests/test_chaines_sqlite.R` — la valeur figée y est déjà `8c631f0de499f7dc` ; le libellé de
+  l'assertion dit encore « PROPOSÉE, Q173 ». Le corriger demanderait de rejouer les passes pour un mot : laissé au prochain
+  chantier qui touche ce fichier. Aucun code, aucun test, aucun référentiel modifié par cette section : les passes du
+  §35.5 valent pour l'état commité (seuls `CLAUDE.md` et ce journal diffèrent).
+- **Push** : accord donné dans la même réponse pour les commits `66ecf27` (§34) et `5249775` (§35), après mise à jour de
+  `CLAUDE.md` et commit.
+
+Questions : aucune nouvelle. Restent ouvertes : Q164 (Z04880), Q170 (équipe génération), Q120 à Q128, Q134, Q137.
